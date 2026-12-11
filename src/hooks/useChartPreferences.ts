@@ -7,6 +7,8 @@ import {
 } from "./useTraderPreferences.ts";
 
 export interface ChartPreferences {
+  showCurrentPriceLine: boolean;
+  /** Legacy bid/ask visibility values retained for stored preference migration. */
   showBidLine: boolean;
   showAskLine: boolean;
   overlayPositionsOnChart: boolean;
@@ -28,6 +30,7 @@ export interface ChartPreferences {
   colorGrid: string;
   colorScaleText: string;
   colorCrosshair: string;
+  colorCurrentPrice: string;
   colorBidLine: string;
   colorAskLine: string;
   colorPositionLong: string;
@@ -60,6 +63,7 @@ type TraderPrefs = Record<string, string>;
 const CHART_PREFS_UPDATED_EVENT = "chart-preferences-updated";
 
 const DEFAULT_CHART_PREFS: ChartPreferences = {
+  showCurrentPriceLine: true,
   showBidLine: true,
   showAskLine: true,
   overlayPositionsOnChart: true,
@@ -73,6 +77,7 @@ const DEFAULT_CHART_PREFS: ChartPreferences = {
   colorGrid: "",
   colorScaleText: "",
   colorCrosshair: "",
+  colorCurrentPrice: "",
   colorBidLine: "",
   colorAskLine: "",
   colorPositionLong: "",
@@ -97,6 +102,7 @@ const DEFAULT_CHART_PREFS: ChartPreferences = {
 
 /** Boolean preference keys read straight through `toBool` with their default. */
 const BOOL_PREF_KEYS = [
+  "showCurrentPriceLine",
   "showBidLine",
   "showAskLine",
   "overlayPositionsOnChart",
@@ -124,6 +130,7 @@ const STRING_PREF_KEYS = [
   "colorGrid",
   "colorScaleText",
   "colorCrosshair",
+  "colorCurrentPrice",
   "colorBidLine",
   "colorAskLine",
   "colorPositionLong",
@@ -140,6 +147,7 @@ const STRING_PREF_KEYS = [
  * drawing-mode) and the template bookkeeping keys themselves.
  */
 export const TEMPLATE_PREF_KEYS = [
+  "showCurrentPriceLine",
   "showBidLine",
   "showAskLine",
   "overlayPositionsOnChart",
@@ -160,6 +168,7 @@ export const TEMPLATE_PREF_KEYS = [
   "colorGrid",
   "colorScaleText",
   "colorCrosshair",
+  "colorCurrentPrice",
   "colorBidLine",
   "colorAskLine",
   "colorPositionLong",

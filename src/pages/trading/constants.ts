@@ -17,6 +17,7 @@ export const CHART_COLORS = {
     text: "#9298a5",
     grid: "#151923",
     crosshair: "#555c68",
+    currentPriceLine: "#7aa2ff",
     up: "#0ecb81",
     down: "#f6465d",
     volumeUp: "rgba(14, 203, 129, 0.18)",
@@ -39,6 +40,7 @@ export const CHART_COLORS = {
     text: "#5d6068",
     grid: "#f0f2f5",
     crosshair: "#999",
+    currentPriceLine: "#3b5ab5",
     up: "#0ecb81",
     down: "#f6465d",
     volumeUp: "rgba(14, 203, 129, 0.25)",
@@ -69,6 +71,7 @@ export interface ChartColorOverrides {
   colorGrid: string;
   colorScaleText: string;
   colorCrosshair: string;
+  colorCurrentPrice: string;
   colorBidLine: string;
   colorAskLine: string;
   colorPositionLong: string;
@@ -86,6 +89,7 @@ const COLOR_OVERRIDE_MAP: ReadonlyArray<[keyof ChartColorOverrides, keyof ChartC
   ["colorGrid", "grid"],
   ["colorScaleText", "text"],
   ["colorCrosshair", "crosshair"],
+  ["colorCurrentPrice", "currentPriceLine"],
   ["colorBidLine", "bidLine"],
   ["colorAskLine", "askLine"],
   ["colorPositionLong", "positionLong"],
