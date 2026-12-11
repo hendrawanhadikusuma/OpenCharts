@@ -37,7 +37,11 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { INDICATOR_REGISTRY, type IndicatorType } from "../../lib/indicators.ts";
+import {
+  INDICATOR_REGISTRY,
+  type IndicatorInstance,
+  type IndicatorType,
+} from "../../lib/indicators.ts";
 import { cn, formatNumber } from "../../lib/utils.ts";
 import {
   type DrawingLine,
@@ -67,8 +71,14 @@ export interface ChartToolbarProps {
   onSymbolChange: (s: string) => void;
   timeframe: Timeframe;
   onTimeframeChange: (tf: Timeframe) => void;
-  activeIndicators: IndicatorType[];
-  onToggleIndicator: (type: IndicatorType) => void;
+  activeIndicators: IndicatorInstance[];
+  onAddIndicator: (type: IndicatorType) => void;
+  onAddEmaPreset: () => void;
+  onUpdateIndicator: (
+    id: string,
+    patch: Partial<Pick<IndicatorInstance, "params" | "color" | "options">>,
+  ) => void;
+  onRemoveIndicator: (id: string) => void;
   showIndicatorMenu: boolean;
   onToggleIndicatorMenu: () => void;
   drawingTool: DrawingTool;
@@ -97,7 +107,7 @@ export interface ChartToolbarProps {
   activePlugins?: string[];
   onTogglePlugin?: (id: string) => void;
   /** Replace the full indicator list (template load). Enables the templates menu. */
-  onSetIndicators?: (indicators: IndicatorType[]) => void;
+  onSetIndicators?: (indicators: IndicatorInstance[]) => void;
   /** Replace the full plugin list (template load). Enables the templates menu. */
   onSetPlugins?: (ids: string[]) => void;
   magnetMode?: MagnetMode;
@@ -113,7 +123,10 @@ export function ChartToolbar({
   timeframe,
   onTimeframeChange,
   activeIndicators,
-  onToggleIndicator,
+  onAddIndicator,
+  onAddEmaPreset,
+  onUpdateIndicator,
+  onRemoveIndicator,
   showIndicatorMenu,
   onToggleIndicatorMenu,
   drawingTool,
@@ -346,14 +359,14 @@ export function ChartToolbar({
           </button>
 
           {showIndicatorMenu && (
-            <div className="absolute top-full left-0 z-50 mt-1 w-64 bg-card border border-border rounded-lg shadow-xl p-2 space-y-0.5">
+            <div className="absolute top-full left-0 z-50 mt-1 w-80 bg-card border border-border rounded-lg shadow-xl p-2 space-y-1">
               {INDICATOR_REGISTRY.map((ind) => (
                 <button
                   key={ind.type}
-                  onClick={() => onToggleIndicator(ind.type)}
+                  onClick={() => onAddIndicator(ind.type)}
                   className={cn(
                     "w-full flex items-center gap-2 px-2 py-1.5 rounded text-sm hover:bg-secondary text-left",
-                    activeIndicators.includes(ind.type) && "bg-secondary",
+                    activeIndicators.some((instance) => instance.type === ind.type) && "bg-secondary",
                   )}
                 >
                   <span
@@ -364,6 +377,126 @@ export function ChartToolbar({
                   <span className="text-[10px] text-muted-foreground">{ind.pane}</span>
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={onAddEmaPreset}
+                className="w-full rounded px-2 py-1.5 text-left text-xs text-primary hover:bg-secondary"
+              >
+                Add EMA 7 / 25 / 99 preset
+              </button>
+              {activeIndicators.length > 0 && (
+                <div className="mt-2 border-t border-border pt-2 space-y-2">
+                  <div className="px-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    Active indicators
+                  </div>
+                  {activeIndicators.map((indicator) => {
+                    const config = INDICATOR_REGISTRY.find((entry) => entry.type === indicator.type);
+                    if (!config) return null;
+                    return (
+                      <div key={indicator.id} className="rounded border border-border p-2 space-y-1.5">
+                        <div className="flex items-center gap-2">
+                          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: indicator.color }} />
+                          <span className="flex-1 text-xs font-medium">{config.label}</span>
+                          <button
+                            type="button"
+                            onClick={() => onRemoveIndicator(indicator.id)}
+                            className="text-[10px] text-muted-foreground hover:text-foreground"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {Object.keys(config.defaultParams).map((key) => (
+                            <label key={key} className="flex min-w-0 flex-1 items-center gap-1 text-[10px] text-muted-foreground">
+                              <span>{key}</span>
+                              <input
+                                type="number"
+                                min={key === "offset" ? -500 : 1}
+                                max={key === "offset" ? 500 : undefined}
+                                step={1}
+                                value={indicator.params[key] ?? config.defaultParams[key]}
+                                onChange={(event) => {
+                                  const value = Number(event.target.value);
+                                  if (Number.isFinite(value) && (key === "offset" || value > 0)) {
+                                    onUpdateIndicator(indicator.id, { params: { [key]: value } });
+                                  }
+                                }}
+                                className="w-full rounded border border-border bg-background px-1.5 py-1 text-xs text-foreground"
+                              />
+                            </label>
+                          ))}
+                          {indicator.type === "BOLL" && (
+                            <>
+                              <label className="flex min-w-0 flex-1 items-center gap-1 text-[10px] text-muted-foreground">
+                                source
+                                <select
+                                  value={indicator.options?.source ?? "close"}
+                                  onChange={(event) =>
+                                    onUpdateIndicator(indicator.id, { options: { source: event.target.value } })
+                                  }
+                                  className="w-full rounded border border-border bg-background px-1.5 py-1 text-xs text-foreground"
+                                >
+                                  {[
+                                    ["close", "Close"],
+                                    ["open", "Open"],
+                                    ["high", "High"],
+                                    ["low", "Low"],
+                                    ["hl2", "HL2"],
+                                    ["hlc3", "HLC3"],
+                                    ["ohlc4", "OHLC4"],
+                                  ].map(([value, label]) => (
+                                    <option key={value} value={value}>{label}</option>
+                                  ))}
+                                </select>
+                              </label>
+                              <label className="flex min-w-0 flex-1 items-center gap-1 text-[10px] text-muted-foreground">
+                                basis
+                                <select
+                                  value={indicator.options?.maType ?? "SMA"}
+                                  onChange={(event) =>
+                                    onUpdateIndicator(indicator.id, { options: { maType: event.target.value } })
+                                  }
+                                  className="w-full rounded border border-border bg-background px-1.5 py-1 text-xs text-foreground"
+                                >
+                                  {[
+                                    ["SMA", "SMA"],
+                                    ["EMA", "EMA"],
+                                    ["SMMA (RMA)", "RMA"],
+                                    ["WMA", "WMA"],
+                                    ["VWMA", "VWMA"],
+                                  ].map(([value, label]) => (
+                                    <option key={value} value={value}>{label}</option>
+                                  ))}
+                                </select>
+                              </label>
+                              {(["basisColor", "bandColor", "fillColor"] as const).map((key) => (
+                                <label key={key} className="flex items-center gap-1 text-[10px] text-muted-foreground">
+                                  {key === "basisColor" ? "basis color" : key === "bandColor" ? "band color" : "fill"}
+                                  <input
+                                    type="color"
+                                    value={indicator.options?.[key] ?? config.defaultOptions?.[key] ?? indicator.color}
+                                    onChange={(event) => onUpdateIndicator(indicator.id, { options: { [key]: event.target.value } })}
+                                    className="h-6 w-7 cursor-pointer rounded border-0 bg-transparent p-0"
+                                  />
+                                </label>
+                              ))}
+                            </>
+                          )}
+                          <label className="flex items-center gap-1 text-[10px] text-muted-foreground">
+                            color
+                            <input
+                              type="color"
+                              value={indicator.color}
+                              onChange={(event) => onUpdateIndicator(indicator.id, { color: event.target.value })}
+                              className="h-6 w-7 cursor-pointer rounded border-0 bg-transparent p-0"
+                            />
+                          </label>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
         </div>

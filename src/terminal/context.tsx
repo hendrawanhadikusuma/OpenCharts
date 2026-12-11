@@ -19,7 +19,11 @@ import {
 } from "../hooks/useChartPreferences.ts";
 import { useTradeSound } from "../hooks/useTradeSound.ts";
 import { safeStorage } from "../lib/safe-storage.ts";
-import type { IndicatorType } from "../lib/indicators.ts";
+import {
+  createIndicatorInstance,
+  type IndicatorInstance,
+  type IndicatorType,
+} from "../lib/indicators.ts";
 import type { CreateJournalEntryInput, UpdateJournalEntryInput } from "../services/api/journal.ts";
 import { api } from "../services/api.ts";
 import {
@@ -128,11 +132,43 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
 
   // ── Chart configuration
   const chartPrefs = useChartPreferences();
-  const [activeIndicators, setActiveIndicators] = useState<IndicatorType[]>([]);
+  const [activeIndicators, setActiveIndicators] = useState<IndicatorInstance[]>([]);
+  const addIndicator = useCallback((type: IndicatorType) => {
+    setActiveIndicators((prev) => [
+      ...prev,
+      createIndicatorInstance(crypto.randomUUID(), type),
+    ]);
+  }, []);
   const toggleIndicator = useCallback((type: IndicatorType) => {
-    setActiveIndicators((prev) =>
-      prev.includes(type) ? prev.filter((t) => t !== type) : [...prev, type],
-    );
+    setActiveIndicators((prev) => {
+      if (!prev.some((indicator) => indicator.type === type)) {
+        return [...prev, createIndicatorInstance(crypto.randomUUID(), type)];
+      }
+      return prev.filter((indicator) => indicator.type !== type);
+    });
+  }, []);
+  const setIndicators = useCallback((indicators: IndicatorInstance[]) => {
+    setActiveIndicators(indicators);
+  }, []);
+  const updateIndicator = useCallback(
+    (id: string, patch: Partial<Pick<IndicatorInstance, "params" | "color" | "options">>) => {
+      setActiveIndicators((prev) =>
+        prev.map((indicator) =>
+          indicator.id !== id
+            ? indicator
+            : {
+                ...indicator,
+                ...patch,
+                params: patch.params ? { ...indicator.params, ...patch.params } : indicator.params,
+                options: patch.options ? { ...indicator.options, ...patch.options } : indicator.options,
+              },
+        ),
+      );
+    },
+    [],
+  );
+  const removeIndicator = useCallback((id: string) => {
+    setActiveIndicators((prev) => prev.filter((indicator) => indicator.id !== id));
   }, []);
   const clearIndicators = useCallback(() => setActiveIndicators([]), []);
 
@@ -446,6 +482,10 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
     chartPrefs,
     activeIndicators,
     toggleIndicator,
+    addIndicator,
+    setIndicators,
+    updateIndicator,
+    removeIndicator,
     clearIndicators,
     activePlugins,
     togglePlugin,

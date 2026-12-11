@@ -98,7 +98,7 @@ class BandsIndicatorPaneView implements ISeriesPrimitivePaneView {
   }
 }
 
-interface BandData {
+export interface BandData {
   time: Time;
   upper: number;
   lower: number;
@@ -129,6 +129,7 @@ export class BandsIndicator extends PluginBase implements ISeriesPrimitive<Time>
   _options: Required<BandsIndicatorOptions>;
   _timeIndices: ClosestTimeIndexFinder<{ time: number }>;
   _upperLower: UpperLowerInRange<BandData>;
+  private _customBands = false;
 
   constructor(options: BandsIndicatorOptions = {}) {
     super();
@@ -154,10 +155,18 @@ export class BandsIndicator extends PluginBase implements ISeriesPrimitive<Time>
   dataUpdated(scope: DataChangedScope) {
     // plugin base has fired a data changed event
     this._seriesData = cloneReadonly(this.series.data());
-    this.calculateBands();
+    if (!this._customBands) this.calculateBands();
     if (scope === "full") {
       this._timeIndices = new ClosestTimeIndexFinder(this._seriesData as { time: number }[]);
     }
+  }
+
+  setBands(data: BandData[]): void {
+    this._customBands = true;
+    this._bandsData = data;
+    this._timeIndices = new ClosestTimeIndexFinder(data as { time: number }[]);
+    this._upperLower = new UpperLowerInRange(data, 4);
+    this.requestUpdate();
   }
 
   _minValue: number = Number.POSITIVE_INFINITY;

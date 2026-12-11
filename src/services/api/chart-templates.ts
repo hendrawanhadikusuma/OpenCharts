@@ -1,11 +1,12 @@
 import { safeStorage } from "../../lib/safe-storage.ts";
+import type { IndicatorInstance } from "../../lib/indicators.ts";
 // Chart templates persist to localStorage in demo mode (no backend).
 
 export interface ChartTemplateContent {
-  version: 1;
+  version: 2;
   /** Snapshot of the TEMPLATE_PREF_KEYS subset of ChartPreferences. */
   prefs: Record<string, string | boolean>;
-  indicators: string[];
+  indicators: IndicatorInstance[] | string[];
   plugins: string[];
 }
 

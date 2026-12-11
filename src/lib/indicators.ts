@@ -182,10 +182,61 @@ export interface BollingerResult {
   lower: IndicatorPoint[];
 }
 
+export type BollingerSource = "open" | "high" | "low" | "close" | "hl2" | "hlc3" | "ohlc4";
+export type BollingerMaType = "SMA" | "EMA" | "SMMA (RMA)" | "WMA" | "VWMA";
+
+export interface BollingerOptions {
+  source?: BollingerSource;
+  maType?: BollingerMaType;
+  offset?: number;
+}
+
+function bollingerSource(candle: CandleData, source: BollingerSource): number {
+  switch (source) {
+    case "open": return candle.open;
+    case "high": return candle.high;
+    case "low": return candle.low;
+    case "hl2": return (candle.high + candle.low) / 2;
+    case "hlc3": return (candle.high + candle.low + candle.close) / 3;
+    case "ohlc4": return (candle.open + candle.high + candle.low + candle.close) / 4;
+    case "close": return candle.close;
+  }
+}
+
+function bollingerBasis(values: number[], period: number, type: BollingerMaType, volumes?: number[]): number[] {
+  if (type === "EMA" || type === "SMMA (RMA)") {
+    const result = Array<number>(values.length).fill(Number.NaN);
+    let sum = 0;
+    for (let i = 0; i < period; i++) sum += values[i]!;
+    let previous = sum / period;
+    result[period - 1] = previous;
+    const factor = type === "EMA" ? 2 / (period + 1) : 1 / period;
+    for (let i = period; i < values.length; i++) {
+      previous = values[i]! * factor + previous * (1 - factor);
+      result[i] = previous;
+    }
+    return result;
+  }
+
+  const result = Array<number>(values.length).fill(Number.NaN);
+  for (let i = period - 1; i < values.length; i++) {
+    let total = 0;
+    let weightTotal = 0;
+    for (let j = i - period + 1; j <= i; j++) {
+      const weight = type === "WMA" ? j - (i - period) : volumes?.[j] ?? 0;
+      total += values[j]! * (type === "VWMA" ? weight : type === "WMA" ? weight : 1);
+      weightTotal += type === "WMA" || type === "VWMA" ? weight : 1;
+    }
+    result[i] = weightTotal > 0 ? total / weightTotal : total / period;
+  }
+  return result;
+}
+
 export function bollingerBands(
   candles: CandleData[],
   period = 20,
   stdDevMultiplier = 2,
+  options: BollingerOptions = {},
 ): BollingerResult {
   const upper: IndicatorPoint[] = [];
   const middle: IndicatorPoint[] = [];
@@ -194,19 +245,25 @@ export function bollingerBands(
   const p = validPeriod(period);
   if (p === null || candles.length < p) return { upper, middle, lower };
   period = p;
+  const source = options.source ?? "close";
+  const maType = options.maType ?? "SMA";
+  const offset = Math.trunc(options.offset ?? 0);
+  const values = candles.map((candle) => bollingerSource(candle, source));
+  const basis = bollingerBasis(values, period, maType, candles.map((candle) => candle.volume ?? 0));
 
   for (let i = period - 1; i < candles.length; i++) {
-    let sum = 0;
-    for (let j = i - period + 1; j <= i; j++) sum += candles[j]!.close;
-    const avg = sum / period;
+    const avg = basis[i]!;
 
+    let stdevMean = 0;
+    for (let j = i - period + 1; j <= i; j++) stdevMean += values[j]!;
+    stdevMean /= period;
     let variance = 0;
-    for (let j = i - period + 1; j <= i; j++) {
-      variance += (candles[j]!.close - avg) ** 2;
-    }
+    for (let j = i - period + 1; j <= i; j++) variance += (values[j]! - stdevMean) ** 2;
     const stdDev = Math.sqrt(variance / period);
 
-    const t = candles[i]!.time;
+    const targetIndex = i + offset;
+    if (targetIndex < 0 || targetIndex >= candles.length) continue;
+    const t = candles[targetIndex]!.time;
     middle.push({ time: t, value: avg });
     upper.push({ time: t, value: avg + stdDevMultiplier * stdDev });
     lower.push({ time: t, value: avg - stdDevMultiplier * stdDev });
@@ -306,6 +363,14 @@ export function vwap(candles: CandleData[]): IndicatorPoint[] {
 // ── Indicator Registry (for UI) ──────────────────────────────
 export type IndicatorType = "SMA" | "EMA" | "RSI" | "MACD" | "BOLL" | "ATR" | "STOCH" | "VWAP";
 
+export interface IndicatorInstance {
+  id: string;
+  type: IndicatorType;
+  params: Record<string, number>;
+  color: string;
+  options?: Record<string, string>;
+}
+
 export type IndicatorPane = "overlay" | "below";
 
 export interface IndicatorConfig {
@@ -313,6 +378,7 @@ export interface IndicatorConfig {
   label: string;
   pane: IndicatorPane;
   defaultParams: Record<string, number>;
+  defaultOptions?: Record<string, string>;
   color: string;
 }
 
@@ -349,7 +415,14 @@ export const INDICATOR_REGISTRY: IndicatorConfig[] = [
     type: "BOLL",
     label: "Bollinger Bands",
     pane: "overlay",
-    defaultParams: { period: 20, stdDev: 2 },
+    defaultParams: { period: 20, stdDev: 2, offset: 0 },
+    defaultOptions: {
+      source: "close",
+      maType: "SMA",
+      basisColor: "#800080",
+      bandColor: "#2962FF",
+      fillColor: "#2196F3",
+    },
     color: "#26a69a",
   },
   {
@@ -374,3 +447,26 @@ export const INDICATOR_REGISTRY: IndicatorConfig[] = [
     color: "#42a5f5",
   },
 ];
+
+export function createIndicatorInstance(
+  id: string,
+  type: IndicatorType,
+  params: Record<string, number> = {},
+  color?: string,
+): IndicatorInstance {
+  const config = INDICATOR_REGISTRY.find((entry) => entry.type === type);
+  if (!config) throw new Error(`Unknown indicator type: ${type}`);
+  return {
+    id,
+    type,
+    params: { ...config.defaultParams, ...params },
+    color: color ?? config.color,
+    options: config.defaultOptions ? { ...config.defaultOptions } : undefined,
+  };
+}
+
+export function getIndicatorConfig(type: IndicatorType): IndicatorConfig {
+  const config = INDICATOR_REGISTRY.find((entry) => entry.type === type);
+  if (!config) throw new Error(`Unknown indicator type: ${type}`);
+  return config;
+}

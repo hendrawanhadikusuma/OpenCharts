@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   atr,
   bollingerBands,
+  createIndicatorInstance,
   ema,
   macd,
   rsi,
@@ -56,6 +57,33 @@ describe("ema", () => {
 
   it.each(INVALID_PERIODS)("returns nothing for period %p", (period) => {
     expect(ema(closes([1, 2, 3]), period)).toEqual([]);
+  });
+});
+
+describe("indicator instances", () => {
+  it("merges custom parameters and colors with registry defaults", () => {
+    expect(createIndicatorInstance("ema-7", "EMA", { period: 7 }, "#00a000")).toEqual({
+      id: "ema-7",
+      type: "EMA",
+      params: { period: 7 },
+      color: "#00a000",
+    });
+
+    expect(createIndicatorInstance("macd", "MACD").params).toEqual({
+      fast: 12,
+      slow: 26,
+      signal: 9,
+    });
+  });
+});
+
+describe("bollingerBands options", () => {
+  it("supports TradingView-style basis, source and offset settings", () => {
+    const candles = closes([1, 2, 3, 4, 5]).map((candle) => ({ ...candle, volume: candle.close }));
+    const result = bollingerBands(candles, 3, 2, { source: "close", maType: "EMA", offset: 1 });
+
+    expect(result.middle[0]?.time).toBe(candles[3]!.time);
+    expect(result.middle[0]?.value).toBeCloseTo(2);
   });
 });
 

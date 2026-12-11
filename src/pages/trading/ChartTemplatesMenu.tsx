@@ -7,7 +7,12 @@ import {
   updateChartPreferences,
   useChartPreferences,
 } from "../../hooks/useChartPreferences.ts";
-import type { IndicatorType } from "../../lib/indicators.ts";
+import {
+  createIndicatorInstance,
+  INDICATOR_REGISTRY,
+  type IndicatorInstance,
+  type IndicatorType,
+} from "../../lib/indicators.ts";
 import { cn } from "../../lib/utils.ts";
 import {
   type ChartTemplate,
@@ -25,22 +30,22 @@ import { toast } from "../../services/toast.ts";
 const AUTOSAVE_DEBOUNCE_MS = 1_500;
 
 export interface ChartTemplatesMenuProps {
-  activeIndicators: IndicatorType[];
-  onSetIndicators: (indicators: IndicatorType[]) => void;
+  activeIndicators: IndicatorInstance[];
+  onSetIndicators: (indicators: IndicatorInstance[]) => void;
   activePlugins: string[];
   onSetPlugins: (ids: string[]) => void;
 }
 
 function snapshotContent(
   prefs: ChartPreferences,
-  indicators: IndicatorType[],
+  indicators: IndicatorInstance[],
   plugins: string[],
 ): ChartTemplateContent {
   const snapshot: Record<string, string | boolean> = {};
   for (const key of TEMPLATE_PREF_KEYS) {
     snapshot[key] = prefs[key];
   }
-  return { version: 1, prefs: snapshot, indicators, plugins };
+  return { version: 2, prefs: snapshot, indicators, plugins };
 }
 
 function contentToPrefsPatch(content: ChartTemplateContent): Partial<ChartPreferences> {
@@ -265,7 +270,18 @@ export function ChartTemplatesMenu(props: ChartTemplatesMenuProps) {
     const c = t.panels[0];
     if (!c) return;
     updateChartPreferences({ ...contentToPrefsPatch(c), activeChartTemplate: t.name });
-    onSetIndicators((c.indicators ?? []) as IndicatorType[]);
+    const savedIndicators = c.indicators ?? [];
+    const instances: IndicatorInstance[] = Array.isArray(savedIndicators)
+      ? savedIndicators.map((entry) => {
+          if (typeof entry === "string") {
+            if (!INDICATOR_REGISTRY.some((config) => config.type === entry)) return null;
+            return createIndicatorInstance(crypto.randomUUID(), entry as IndicatorType);
+          }
+          return entry;
+        })
+        .filter((entry): entry is IndicatorInstance => entry !== null)
+      : [];
+    onSetIndicators(instances);
     onSetPlugins(c.plugins ?? []);
     setOpen(false);
     toast.info("Templates", `Loaded "${t.name}"`);

@@ -11,16 +11,19 @@ import {
   stochastic,
   vwap,
   INDICATOR_REGISTRY,
-  type IndicatorType,
+  type BollingerMaType,
+  type BollingerSource,
+  type IndicatorInstance,
 } from "../../lib/indicators.ts";
 import { toIndicatorCandles } from "./utils.ts";
 import { CHART_COLORS } from "./constants.ts";
+import { BandsIndicator } from "../../lib/chart-plugins/bands-indicator/bands-indicator.ts";
 
 export function useIndicators(
   chartRef: React.RefObject<IChartApi | null>,
   candleSeriesRef: React.RefObject<ISeriesApi<"Candlestick"> | null>,
   chartData: CandlestickData<Time>[],
-  activeIndicators: IndicatorType[],
+  activeIndicators: IndicatorInstance[],
   isDark: boolean,
 ): void {
   const indicatorSeriesRef = useRef<Map<string, ISeriesApi<"Line"> | ISeriesApi<"Histogram">>>(
@@ -44,38 +47,39 @@ export function useIndicators(
     }
     indicatorSeriesRef.current.clear();
 
-    for (const type of activeIndicators) {
+    for (const indicator of activeIndicators) {
+      const { type } = indicator;
       const config = INDICATOR_REGISTRY.find((r) => r.type === type);
       if (!config) continue;
 
       switch (type) {
         case "SMA": {
-          const data = sma(indCandles, config.defaultParams.period!);
+          const data = sma(indCandles, indicator.params.period ?? config.defaultParams.period!);
           const s = chart.addLineSeries({
-            color: config.color,
+            color: indicator.color,
             lineWidth: 1,
             priceScaleId: "right",
           });
           s.setData(data.map((p) => ({ time: p.time as Time, value: p.value })));
-          indicatorSeriesRef.current.set("SMA", s);
+          indicatorSeriesRef.current.set(indicator.id, s);
           break;
         }
         case "EMA": {
-          const data = ema(indCandles, config.defaultParams.period!);
+          const data = ema(indCandles, indicator.params.period ?? config.defaultParams.period!);
           const s = chart.addLineSeries({
-            color: config.color,
+            color: indicator.color,
             lineWidth: 1,
             priceScaleId: "right",
           });
           s.setData(data.map((p) => ({ time: p.time as Time, value: p.value })));
-          indicatorSeriesRef.current.set("EMA", s);
+          indicatorSeriesRef.current.set(indicator.id, s);
           break;
         }
         case "RSI": {
-          const data = rsi(indCandles, config.defaultParams.period);
-          const s = chart.addLineSeries({ color: config.color, lineWidth: 1, priceScaleId: "rsi" });
+          const data = rsi(indCandles, indicator.params.period ?? config.defaultParams.period);
+          const s = chart.addLineSeries({ color: indicator.color, lineWidth: 1, priceScaleId: "rsi" });
           s.setData(data.map((p) => ({ time: p.time as Time, value: p.value })));
-          indicatorSeriesRef.current.set("RSI", s);
+          indicatorSeriesRef.current.set(`${indicator.id}-line`, s);
           const refHigh = chart.addLineSeries({
             color: "#555",
             lineWidth: 1,
@@ -83,7 +87,7 @@ export function useIndicators(
             priceScaleId: "rsi",
           });
           refHigh.setData(data.map((p) => ({ time: p.time as Time, value: 70 })));
-          indicatorSeriesRef.current.set("RSI-70", refHigh);
+          indicatorSeriesRef.current.set(`${indicator.id}-70`, refHigh);
           const refLow = chart.addLineSeries({
             color: "#555",
             lineWidth: 1,
@@ -91,30 +95,30 @@ export function useIndicators(
             priceScaleId: "rsi",
           });
           refLow.setData(data.map((p) => ({ time: p.time as Time, value: 30 })));
-          indicatorSeriesRef.current.set("RSI-30", refLow);
+          indicatorSeriesRef.current.set(`${indicator.id}-30`, refLow);
           break;
         }
         case "MACD": {
           const data = macd(
             indCandles,
-            config.defaultParams.fast,
-            config.defaultParams.slow,
-            config.defaultParams.signal,
+            indicator.params.fast ?? config.defaultParams.fast,
+            indicator.params.slow ?? config.defaultParams.slow,
+            indicator.params.signal ?? config.defaultParams.signal,
           );
           const mLine = chart.addLineSeries({
-            color: "#2196f3",
+            color: indicator.color,
             lineWidth: 1,
             priceScaleId: "macd",
           });
           mLine.setData(data.macd.map((p) => ({ time: p.time as Time, value: p.value })));
-          indicatorSeriesRef.current.set("MACD-line", mLine);
+          indicatorSeriesRef.current.set(`${indicator.id}-line`, mLine);
           const sLine = chart.addLineSeries({
             color: "#ff9800",
             lineWidth: 1,
             priceScaleId: "macd",
           });
           sLine.setData(data.signal.map((p) => ({ time: p.time as Time, value: p.value })));
-          indicatorSeriesRef.current.set("MACD-signal", sLine);
+          indicatorSeriesRef.current.set(`${indicator.id}-signal`, sLine);
           const histo = chart.addHistogramSeries({ priceScaleId: "macd" });
           histo.setData(
             data.histogram.map((p) => ({
@@ -123,77 +127,97 @@ export function useIndicators(
               color: p.value >= 0 ? colors.up + "99" : colors.down + "99",
             })),
           );
-          indicatorSeriesRef.current.set("MACD-hist", histo);
+          indicatorSeriesRef.current.set(`${indicator.id}-hist`, histo);
           break;
         }
         case "BOLL": {
           const data = bollingerBands(
             indCandles,
-            config.defaultParams.period,
-            config.defaultParams.stdDev,
+            indicator.params.period ?? config.defaultParams.period,
+            indicator.params.stdDev ?? config.defaultParams.stdDev,
+            {
+              source: (indicator.options?.source ?? config.defaultOptions?.source) as BollingerSource,
+              maType: (indicator.options?.maType ?? config.defaultOptions?.maType) as BollingerMaType,
+              offset: indicator.params.offset ?? config.defaultParams.offset,
+            },
           );
+          const bandColor = indicator.options?.bandColor ?? indicator.color;
+          const basisColor = indicator.options?.basisColor ?? indicator.color;
+          const fillColor = indicator.options?.fillColor ?? bandColor;
           const upper = chart.addLineSeries({
-            color: config.color + "80",
+            color: `${bandColor}80`,
             lineWidth: 1,
             priceScaleId: "right",
           });
           upper.setData(data.upper.map((p) => ({ time: p.time as Time, value: p.value })));
-          indicatorSeriesRef.current.set("BOLL-upper", upper);
+          const bands = new BandsIndicator({
+            lineColor: bandColor,
+            fillColor: `${fillColor}18`,
+          });
+          upper.attachPrimitive(bands);
+          bands.setBands(
+            data.upper.map((point, index) => ({
+              time: point.time as Time,
+              upper: point.value,
+              lower: data.lower[index]!.value,
+            })),
+          );
+          indicatorSeriesRef.current.set(`${indicator.id}-upper`, upper);
           const mid = chart.addLineSeries({
-            color: config.color,
+            color: basisColor,
             lineWidth: 1,
             priceScaleId: "right",
           });
           mid.setData(data.middle.map((p) => ({ time: p.time as Time, value: p.value })));
-          indicatorSeriesRef.current.set("BOLL-mid", mid);
+          indicatorSeriesRef.current.set(`${indicator.id}-mid`, mid);
           const lower = chart.addLineSeries({
-            color: config.color + "80",
+            color: `${bandColor}80`,
             lineWidth: 1,
             priceScaleId: "right",
           });
           lower.setData(data.lower.map((p) => ({ time: p.time as Time, value: p.value })));
-          indicatorSeriesRef.current.set("BOLL-lower", lower);
+          indicatorSeriesRef.current.set(`${indicator.id}-lower`, lower);
           break;
         }
         case "ATR": {
-          const data = atr(indCandles, config.defaultParams.period);
-          const s = chart.addLineSeries({ color: config.color, lineWidth: 1, priceScaleId: "atr" });
+          const data = atr(indCandles, indicator.params.period ?? config.defaultParams.period);
+          const s = chart.addLineSeries({ color: indicator.color, lineWidth: 1, priceScaleId: "atr" });
           s.setData(data.map((p) => ({ time: p.time as Time, value: p.value })));
-          indicatorSeriesRef.current.set("ATR", s);
+          indicatorSeriesRef.current.set(indicator.id, s);
           break;
         }
         case "STOCH": {
           const data = stochastic(
             indCandles,
-            config.defaultParams.kPeriod,
-            config.defaultParams.dPeriod,
+            indicator.params.kPeriod ?? config.defaultParams.kPeriod,
+            indicator.params.dPeriod ?? config.defaultParams.dPeriod,
           );
           const kLine = chart.addLineSeries({
-            color: "#ab47bc",
+            color: indicator.color,
             lineWidth: 1,
             priceScaleId: "stoch",
           });
           kLine.setData(data.k.map((p) => ({ time: p.time as Time, value: p.value })));
-          indicatorSeriesRef.current.set("STOCH-K", kLine);
+          indicatorSeriesRef.current.set(`${indicator.id}-k`, kLine);
           const dLine = chart.addLineSeries({
             color: "#ff7043",
             lineWidth: 1,
             priceScaleId: "stoch",
           });
           dLine.setData(data.d.map((p) => ({ time: p.time as Time, value: p.value })));
-          indicatorSeriesRef.current.set("STOCH-D", dLine);
+          indicatorSeriesRef.current.set(`${indicator.id}-d`, dLine);
           break;
         }
         case "VWAP": {
           const data = vwap(indCandles);
           const s = chart.addLineSeries({
-            color: config.color,
+            color: indicator.color,
             lineWidth: 2,
             lineStyle: LineStyle.Dashed,
             priceScaleId: "right",
           });
           s.setData(data.map((p) => ({ time: p.time as Time, value: p.value })));
-          indicatorSeriesRef.current.set("VWAP", s);
+          indicatorSeriesRef.current.set(indicator.id, s);
           break;
         }
       }

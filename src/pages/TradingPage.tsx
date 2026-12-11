@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from "react";
 import { MobileAccountBar, MobileTradingPanel } from "../components/MobileTradingPanel.tsx";
 import { NewsFeed as MarketNewsFeed } from "../components/TradingPowerFeatures.tsx";
 import { TradingViewTechnicalAnalysis } from "../components/TradingViewWidgets.tsx";
-import type { IndicatorType } from "../lib/indicators.ts";
+import { createIndicatorInstance, type IndicatorInstance } from "../lib/indicators.ts";
 import { safeStorage } from "../lib/safe-storage.ts";
 import type { PlaceOrderInput } from "../services/schemas.ts";
 import { updateChartPreferences } from "../hooks/useChartPreferences.ts";
@@ -49,7 +49,10 @@ export function TradingPage() {
     isReplaying,
     chartPrefs,
     activeIndicators,
-    toggleIndicator,
+    addIndicator,
+    setIndicators: replaceIndicators,
+    updateIndicator,
+    removeIndicator,
     clearIndicators: handleClearIndicators,
     activePlugins,
     togglePlugin: handleTogglePlugin,
@@ -144,15 +147,19 @@ export function TradingPage() {
     [bottomPanelHeight],
   );
 
-  // Loading a chart template swaps the whole indicator list; the toolbar's
-  // own menu toggles one at a time.
+  // Loading a chart template swaps the whole indicator instance list.
   const setIndicators = useCallback(
-    (next: IndicatorType[]) => {
-      for (const type of next) if (!activeIndicators.includes(type)) toggleIndicator(type);
-      for (const type of activeIndicators) if (!next.includes(type)) toggleIndicator(type);
-    },
-    [activeIndicators, toggleIndicator],
+    (next: IndicatorInstance[]) => replaceIndicators(next),
+    [replaceIndicators],
   );
+  const addEmaPreset = useCallback(() => {
+    replaceIndicators([
+      ...activeIndicators,
+      createIndicatorInstance(crypto.randomUUID(), "EMA", { period: 7 }, "#00a000"),
+      createIndicatorInstance(crypto.randomUUID(), "EMA", { period: 25 }, "#f59e0b"),
+      createIndicatorInstance(crypto.randomUUID(), "EMA", { period: 99 }, "#ef4444"),
+    ]);
+  }, [activeIndicators, replaceIndicators]);
   const ticks = useTradingStore((s) => s.ticks);
 
   return (
@@ -176,7 +183,10 @@ export function TradingPage() {
         timeframe={timeframe}
         onTimeframeChange={handleTimeframeChange}
         activeIndicators={activeIndicators}
-        onToggleIndicator={toggleIndicator}
+        onAddIndicator={addIndicator}
+        onAddEmaPreset={addEmaPreset}
+        onUpdateIndicator={updateIndicator}
+        onRemoveIndicator={removeIndicator}
         showIndicatorMenu={showIndicatorMenu}
         onToggleIndicatorMenu={() => setShowIndicatorMenu((v) => !v)}
         drawingTool={drawingTool}
