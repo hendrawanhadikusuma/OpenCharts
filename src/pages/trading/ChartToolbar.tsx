@@ -91,6 +91,7 @@ export interface ChartToolbarProps {
   onToggleRightPanel: () => void;
   tick?: { bid: number; ask: number; timestamp: number };
   symbolInfo?: {
+    category?: string;
     tickSize?: number;
     pipSize?: number;
     lotSize?: number;

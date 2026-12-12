@@ -5,9 +5,10 @@ import type { Timeframe } from "./constants.ts";
 
 /** Derive pip (decimal) precision from symbolInfo.tickSize or symbol name */
 export function getPipDigits(
-  symbolInfo?: { tickSize?: number | string },
+  symbolInfo?: { tickSize?: number | string; category?: string },
   symbolName?: string,
 ): number {
+  if (symbolInfo?.category?.toUpperCase() === "IDX") return 2;
   const symbolDecimals = _symbolNameDecimals(symbolName);
   if (symbolInfo?.tickSize) {
     const s = String(symbolInfo.tickSize);
