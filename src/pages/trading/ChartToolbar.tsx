@@ -86,7 +86,7 @@ export interface ChartToolbarProps {
   drawings: DrawingLine[];
   onClearDrawings: () => void;
   rightPanel: string;
-  onRightPanel: (p: "order" | "dom" | "watchlist" | "news" | "tv-analysis") => void;
+  onRightPanel: (p: "order" | "dom" | "watchlist" | "news" | "tv-analysis" | "insights") => void;
   showRightPanel: boolean;
   onToggleRightPanel: () => void;
   tick?: { bid: number; ask: number; timestamp: number };
@@ -558,6 +558,12 @@ export function ChartToolbar({
           tooltip="TradingView Analysis"
           active={showRightPanel && rightPanel === "tv-analysis"}
           onClick={() => onRightPanel("tv-analysis")}
+        />
+        <ToolButton
+          icon={Info}
+          tooltip="Symbol insights"
+          active={showRightPanel && rightPanel === "insights"}
+          onClick={() => onRightPanel("insights")}
         />
         <div className="h-4 border-l border-border mx-1" />
         <button

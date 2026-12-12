@@ -1,0 +1,187 @@
+import { useEffect, useMemo, useState } from "react";
+import { atr, ema, rsi } from "../../lib/indicators.ts";
+import { formatNumber } from "../../lib/utils.ts";
+import { safeStorage } from "../../lib/safe-storage.ts";
+import type { Candle, Symbol } from "../../services/schemas.ts";
+import { getFundamentals, type FundamentalsData } from "../../services/fundamentals.ts";
+
+type InsightKey =
+  | "bidAsk" | "volume" | "ranges" | "news" | "notes" | "stats" | "valuation"
+  | "pricing" | "earnings" | "dividends" | "financials" | "breadth" | "performance"
+  | "seasonals" | "technicals" | "analysts" | "bonds" | "community" | "profile";
+
+const INSIGHTS: Array<{ key: InsightKey; label: string; available: boolean }> = [
+  { key: "bidAsk", label: "Bid & Ask", available: true },
+  { key: "volume", label: "Volume", available: true },
+  { key: "ranges", label: "Price ranges", available: true },
+  { key: "news", label: "Latest news", available: false },
+  { key: "notes", label: "Notes", available: true },
+  { key: "stats", label: "Key stats", available: false },
+  { key: "valuation", label: "Valuation history", available: false },
+  { key: "pricing", label: "Pricing model", available: false },
+  { key: "earnings", label: "Earnings", available: false },
+  { key: "dividends", label: "Dividends", available: false },
+  { key: "financials", label: "Financials", available: false },
+  { key: "breadth", label: "Market breadth", available: false },
+  { key: "performance", label: "Performance", available: true },
+  { key: "seasonals", label: "Seasonals", available: true },
+  { key: "technicals", label: "Technicals", available: true },
+  { key: "analysts", label: "Analysts", available: false },
+  { key: "bonds", label: "Bonds", available: false },
+  { key: "community", label: "Community", available: false },
+  { key: "profile", label: "Profile", available: true },
+];
+
+function pct(value: number | null): string {
+  return value == null || !Number.isFinite(value) ? "—" : `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
+}
+
+function Metric({ label, value }: { label: string; value: string }) {
+  return <div className="flex items-center justify-between gap-3 border-b border-border/50 py-1.5 text-[11px]"><span className="text-muted-foreground">{label}</span><span className="font-mono text-foreground">{value}</span></div>;
+}
+
+function Sparkline({ values, color = "#38bdf8" }: { values: number[]; color?: string }) {
+  if (values.length < 2) return <div className="h-12 text-[10px] text-muted-foreground">Not enough history</div>;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const points = values.map((value, index) => `${(index / (values.length - 1)) * 100},${42 - ((value - min) / span) * 36}`).join(" ");
+  return <svg viewBox="0 0 100 44" preserveAspectRatio="none" className="h-12 w-full"><polyline points={points} fill="none" stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke" /></svg>;
+}
+
+function RangeBar({ low, current, high, label }: { low: number | null; current: number | null; high: number | null; label: string }) {
+  const position = low != null && current != null && high != null && high > low ? Math.min(100, Math.max(0, ((current - low) / (high - low)) * 100)) : 50;
+  return <div className="space-y-1.5"><div className="flex justify-between text-[10px] text-muted-foreground"><span>{low == null ? "—" : formatNumber(low, 2)}</span><span>{label}</span><span>{high == null ? "—" : formatNumber(high, 2)}</span></div><div className="relative h-2 rounded-full bg-secondary"><div className="absolute inset-y-0 left-0 rounded-full bg-sky-500/80" style={{ width: `${position}%` }} /><span className="absolute top-1/2 h-3 w-1 -translate-y-1/2 rounded-full bg-foreground" style={{ left: `calc(${position}% - 2px)` }} /></div></div>;
+}
+
+function PerformanceGrid({ values }: { values: Array<[string, number | null]> }) {
+  return <div className="grid grid-cols-3 gap-1.5">{values.map(([label, value]) => <div key={label} className={`rounded px-2 py-1.5 text-center ${value == null ? "bg-secondary" : value >= 0 ? "bg-emerald-500/15 text-emerald-300" : "bg-rose-500/15 text-rose-300"}`}><div className="text-[10px] text-muted-foreground">{label}</div><div className="font-mono text-xs font-semibold">{pct(value)}</div></div>)}</div>;
+}
+
+function TechnicalGauge({ value }: { value: number | null }) {
+  const safe = value == null ? 50 : Math.min(100, Math.max(0, value));
+  return <div className="relative mx-auto h-16 w-32 overflow-hidden"><div className="absolute inset-0 rounded-t-full bg-[conic-gradient(from_270deg_at_50%_100%,#ef4444_0deg,#f59e0b_45deg,#10b981_90deg,#10b981_180deg,transparent_180deg)]" /><div className="absolute bottom-0 left-1/2 h-12 w-24 -translate-x-1/2 rounded-t-full bg-card" /><span className="absolute bottom-1 left-1/2 -translate-x-1/2 text-xs font-semibold text-foreground">RSI {value == null ? "—" : value.toFixed(1)}</span><span className="absolute bottom-0 left-1/2 h-8 w-0.5 origin-bottom bg-foreground" style={{ transform: `translateX(-50%) rotate(${(-90 + safe * 1.8).toFixed(1)}deg)` }} /></div>;
+}
+
+export function SymbolInsightsPanel({
+  symbol,
+  symbolInfo,
+  candles,
+  tick,
+}: {
+  symbol: string;
+  symbolInfo?: Symbol;
+  candles: Candle[];
+  tick?: { bid: number; ask: number; timestamp: number };
+}) {
+  const [enabled, setEnabled] = useState<Record<InsightKey, boolean>>(() =>
+    Object.fromEntries(INSIGHTS.map((item) => [item.key, item.available])) as Record<InsightKey, boolean>,
+  );
+  const [notes, setNotes] = useState(() => safeStorage.getItem(`symbol_notes_${symbol}`) ?? "");
+  const [fundamentals, setFundamentals] = useState<FundamentalsData | null>(null);
+  const [fundamentalsLoading, setFundamentalsLoading] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    void getFundamentals(symbol)
+      .then((value) => {
+        if (!cancelled) setFundamentals(value);
+      })
+      .catch(() => {
+        if (!cancelled) setFundamentals(null);
+      })
+      .finally(() => {
+        if (!cancelled) setFundamentalsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [symbol]);
+  const latest = candles[candles.length - 1];
+  const metrics = useMemo(() => {
+    const close = latest?.close ?? null;
+    const previous = candles[candles.length - 2]?.close ?? null;
+    const at = (bars: number) => candles.length > bars ? candles[candles.length - 1 - bars]?.close ?? null : null;
+    const returns = (bars: number) => {
+      const start = at(bars);
+      return start && close ? ((close - start) / start) * 100 : null;
+    };
+    const indicatorCandles = candles.map((candle) => ({ ...candle, time: candle.time }));
+    const periodReturn = (bars: number) => {
+      const start = at(bars);
+      return start && close ? ((close - start) / start) * 100 : null;
+    };
+    const yearStart = Date.UTC(new Date().getUTCFullYear(), 0, 1) / 1000;
+    const ytdStart = candles.find((candle) => candle.time >= yearStart)?.close;
+    const range = (bars: number) => {
+      const slice = candles.slice(Math.max(0, candles.length - bars));
+      return { low: slice.length ? Math.min(...slice.map((candle) => candle.low)) : null, high: slice.length ? Math.max(...slice.map((candle) => candle.high)) : null };
+    };
+    const recentVolume = candles.slice(-30).map((candle) => candle.volume ?? 0);
+    const monthBuckets = new Map<number, number[]>();
+    for (let i = 1; i < candles.length; i += 1) {
+      const month = new Date(candles[i]!.time * 1000).getUTCMonth();
+      const previousClose = candles[i - 1]!.close;
+      if (!previousClose) continue;
+      const list = monthBuckets.get(month) ?? [];
+      list.push(((candles[i]!.close - previousClose) / previousClose) * 100);
+      monthBuckets.set(month, list);
+    }
+    const seasonal = Array.from({ length: 12 }, (_, month) => {
+      const values = monthBuckets.get(month) ?? [];
+      return [month, values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null] as [number, number | null];
+    });
+    return {
+      close,
+      change: previous && close ? ((close - previous) / previous) * 100 : null,
+      returns: { day: returns(1), week: periodReturn(5), month: periodReturn(21), quarter: periodReturn(63), halfYear: periodReturn(126), year: periodReturn(252), ytd: ytdStart && close ? ((close - ytdStart) / ytdStart) * 100 : null },
+      ema20: ema(indicatorCandles, 20).at(-1)?.value ?? null,
+      rsi14: rsi(indicatorCandles, 14).at(-1)?.value ?? null,
+      atr14: atr(indicatorCandles, 14).at(-1)?.value ?? null,
+      high: latest?.high ?? null,
+      low: latest?.low ?? null,
+      yearRange: range(252),
+      volume: latest?.volume ?? 0,
+      averageVolume: recentVolume.length ? recentVolume.reduce((sum, value) => sum + value, 0) / recentVolume.length : 0,
+      closes: candles.slice(-60).map((candle) => candle.close),
+      seasonal,
+    };
+  }, [candles, latest]);
+
+  const toggle = (key: InsightKey) => setEnabled((current) => ({ ...current, [key]: !current[key] }));
+  const saveNotes = (value: string) => {
+    setNotes(value);
+    safeStorage.setItem(`symbol_notes_${symbol}`, value);
+  };
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden">
+      <div className="border-b border-border bg-secondary px-3 py-2">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Symbol insights</h3>
+        <div className="mt-1 text-sm font-semibold text-foreground">{symbol}</div>
+      </div>
+      <div className="flex-1 overflow-y-auto p-3 space-y-3">
+        <div className="rounded border border-border bg-background/40 p-2 space-y-1">
+          {INSIGHTS.map((item) => (
+            <label key={item.key} className="flex items-center gap-2 py-0.5 text-xs text-foreground">
+              <input type="checkbox" checked={enabled[item.key]} onChange={() => toggle(item.key)} />
+              <span>{item.label}</span>
+              {!item.available && <span className="ml-auto text-[10px] text-muted-foreground">Unavailable</span>}
+            </label>
+          ))}
+        </div>
+
+        {enabled.bidAsk && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Bid & Ask</h4><div className="grid grid-cols-2 gap-1.5"><div className="rounded bg-emerald-500/15 p-2"><div className="text-[10px] text-muted-foreground">Bid</div><div className="font-mono text-sm text-emerald-300">{tick ? formatNumber(tick.bid, 2) : "—"}</div></div><div className="rounded bg-rose-500/15 p-2"><div className="text-[10px] text-muted-foreground">Ask</div><div className="font-mono text-sm text-rose-300">{tick ? formatNumber(tick.ask, 2) : "—"}</div></div></div></section>}
+        {enabled.volume && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Volume</h4><div className="mb-1 flex items-center justify-between text-[10px] text-muted-foreground"><span>Latest {formatNumber(metrics.volume, 0)}</span><span>Avg 30 {formatNumber(metrics.averageVolume, 0)}</span></div><div className="flex h-10 items-end gap-0.5">{candles.slice(-30).map((candle, index) => <span key={`${candle.time}-${index}`} className="flex-1 rounded-t bg-sky-400/70" style={{ height: `${Math.max(4, ((candle.volume ?? 0) / Math.max(metrics.averageVolume, 1)) * 50)}%` }} />)}</div></section>}
+        {enabled.ranges && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Price ranges</h4><div className="space-y-3"><RangeBar low={metrics.low} current={metrics.close} high={metrics.high} label="Day's range" /><RangeBar low={metrics.yearRange.low} current={metrics.close} high={metrics.yearRange.high} label="52wk range" /></div></section>}
+        {enabled.performance && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Performance</h4><PerformanceGrid values={[["1W", metrics.returns.week], ["1M", metrics.returns.month], ["3M", metrics.returns.quarter], ["6M", metrics.returns.halfYear], ["YTD", metrics.returns.ytd], ["1Y", metrics.returns.year]]} /></section>}
+        {enabled.seasonals && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Seasonals</h4><div className="grid grid-cols-6 gap-1">{metrics.seasonal.map(([month, value]) => <div key={month} className={`rounded px-1 py-1 text-center text-[10px] ${value == null ? "bg-secondary text-muted-foreground" : value >= 0 ? "bg-emerald-500/20 text-emerald-300" : "bg-rose-500/20 text-rose-300"}`}><div>{new Date(Date.UTC(2024, month, 1)).toLocaleString("en", { month: "short" })}</div><div>{pct(value)}</div></div>)}</div></section>}
+        {enabled.technicals && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Technicals</h4><Sparkline values={metrics.closes} /><TechnicalGauge value={metrics.rsi14} /><Metric label="EMA 20" value={metrics.ema20 == null ? "—" : formatNumber(metrics.ema20, 2)} /><Metric label="ATR 14" value={metrics.atr14 == null ? "—" : formatNumber(metrics.atr14, 2)} /></section>}
+        {enabled.notes && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Notes</h4><textarea value={notes} onChange={(event) => saveNotes(event.target.value)} placeholder="Write a note for this symbol…" className="min-h-20 w-full resize-y rounded border border-border bg-background px-2 py-1.5 text-xs text-foreground" /></section>}
+        {enabled.stats && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Key stats</h4>{fundamentalsLoading ? <div className="text-[11px] text-muted-foreground">Loading fundamentals…</div> : fundamentals ? <><Metric label="Market cap" value={fundamentals.stats.marketCap == null ? "—" : formatNumber(fundamentals.stats.marketCap, 0)} /><Metric label="P/E (TTM)" value={fundamentals.stats.trailingPe == null ? "—" : fundamentals.stats.trailingPe.toFixed(2)} /><Metric label="EPS (TTM)" value={fundamentals.stats.eps == null ? "—" : formatNumber(fundamentals.stats.eps, 2)} /><Metric label="Dividend yield" value={fundamentals.stats.dividendYield == null ? "—" : `${(fundamentals.stats.dividendYield * 100).toFixed(2)}%`} /><Metric label="Beta" value={fundamentals.stats.beta == null ? "—" : fundamentals.stats.beta.toFixed(2)} /></> : <div className="text-[11px] text-muted-foreground">Unavailable for this symbol.</div>}</section>}
+        {enabled.earnings && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Earnings</h4><Metric label="Next report" value={fundamentals?.earnings.dates[0] ? new Date(fundamentals.earnings.dates[0]).toLocaleDateString() : "Unavailable"} /></section>}
+        {enabled.profile && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Profile</h4><Metric label="Name" value={symbolInfo?.displayName ?? symbol} /><Metric label="Category" value={fundamentals?.profile.sector ?? symbolInfo?.category ?? "—"} /><Metric label="Industry" value={fundamentals?.profile.industry ?? "—"} /><Metric label="Employees" value={fundamentals?.profile.employees == null ? "—" : formatNumber(fundamentals.profile.employees, 0)} /></section>}
+        {INSIGHTS.filter((item) => !item.available && enabled[item.key] && !(fundamentals && ["stats", "earnings"].includes(item.key))).map((item) => <div key={item.key} className="rounded border border-dashed border-border p-2 text-[11px] text-muted-foreground">{item.label} requires a connected fundamentals or news provider.</div>)}
+      </div>
+    </div>
+  );
+}

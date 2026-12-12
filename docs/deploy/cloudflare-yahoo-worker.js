@@ -4,6 +4,7 @@
 // serves the rest of the deployed OpenCharts assets through ASSETS.
 
 const YAHOO_CHART = "https://query1.finance.yahoo.com/v8/finance/chart";
+const YAHOO_SUMMARY = "https://query1.finance.yahoo.com/v10/finance/quoteSummary";
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
   "access-control-allow-origin": "*",
@@ -118,6 +119,51 @@ async function yahooJson(symbol, params, ttlSeconds) {
   const response = await cachedFetch(new Request(url), ttlSeconds);
   if (!response.ok) throw new Error(`Yahoo returned ${response.status}`);
   return response.json();
+}
+
+async function yahooSummary(symbol, modules, ttlSeconds) {
+  const url = new URL(`${YAHOO_SUMMARY}/${encodeURIComponent(yahooSymbol(symbol))}`);
+  url.searchParams.set("modules", modules.join(","));
+  const response = await cachedFetch(new Request(url), ttlSeconds);
+  if (!response.ok) throw new Error(`Yahoo returned ${response.status}`);
+  const payload = await response.json();
+  return payload?.quoteSummary?.result?.[0] ?? null;
+}
+
+function rawValue(value) {
+  return value && typeof value === "object" && "raw" in value ? value.raw : value;
+}
+
+function mapFundamentals(result) {
+  if (!result) return null;
+  const profile = result.summaryProfile || {};
+  const price = result.price || {};
+  const detail = result.summaryDetail || {};
+  const stats = result.defaultKeyStatistics || {};
+  const financial = result.financialData || {};
+  const earnings = result.calendarEvents || {};
+  return {
+    profile: {
+      website: profile.website ?? null,
+      sector: profile.sector ?? null,
+      industry: profile.industry ?? null,
+      employees: rawValue(profile.fullTimeEmployees) ?? null,
+      summary: profile.longBusinessSummary ?? null,
+    },
+    stats: {
+      marketCap: rawValue(price.marketCap) ?? null,
+      trailingPe: rawValue(detail.trailingPE) ?? null,
+      dividendYield: rawValue(detail.dividendYield) ?? null,
+      beta: rawValue(stats.beta) ?? rawValue(detail.beta) ?? null,
+      eps: rawValue(stats.trailingEps) ?? null,
+      sharesOutstanding: rawValue(stats.sharesOutstanding) ?? null,
+      targetPrice: rawValue(financial.targetMeanPrice) ?? null,
+      returnOnEquity: rawValue(financial.returnOnEquity) ?? null,
+    },
+    earnings: {
+      dates: (earnings.earnings?.earningsDate || []).map((item) => rawValue(item)).filter(Boolean),
+    },
+  };
 }
 
 async function symbolSnapshot(request, env) {
@@ -322,6 +368,22 @@ async function handle(request, env) {
       }
     }
     return json({ quotes });
+  }
+
+  const fundamentalsMatch = url.pathname.match(/^\/api\/yahoo\/fundamentals\/([^/]+)$/);
+  if (fundamentalsMatch) {
+    const symbol = decodeURIComponent(fundamentalsMatch[1]);
+    if (!safeSymbol(symbol)) return json({ error: "Invalid symbol" }, { status: 400 });
+    try {
+      const result = await yahooSummary(
+        symbol,
+        ["summaryProfile", "price", "summaryDetail", "defaultKeyStatistics", "financialData", "calendarEvents"],
+        21_600,
+      );
+      return json({ fundamentals: mapFundamentals(result) }, { headers: { "cache-control": "public, max-age=21600" } });
+    } catch (error) {
+      return json({ error: String(error) }, { status: 502 });
+    }
   }
 
   return env.ASSETS.fetch(request);

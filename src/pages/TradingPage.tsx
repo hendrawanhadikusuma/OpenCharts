@@ -17,6 +17,7 @@ import { MarketClosedBanner } from "./trading/MarketClosedBanner.tsx";
 import { OrderPanel } from "./trading/OrderPanel.tsx";
 import { ReplayScrubber } from "./trading/ReplayScrubber.tsx";
 import { WatchlistPanel } from "./trading/WatchlistPanel.tsx";
+import { SymbolInsightsPanel } from "./trading/SymbolInsightsPanel.tsx";
 
 /**
  * The default terminal layout.
@@ -99,7 +100,7 @@ export function TradingPage() {
     "positions" | "orders" | "history" | "journal" | "calendar" | "news"
   >("positions");
   const [rightPanel, setRightPanel] = useState<
-    "order" | "dom" | "watchlist" | "news" | "tv-analysis"
+    "order" | "dom" | "watchlist" | "news" | "tv-analysis" | "insights"
   >("order");
   const [showRightPanel, setShowRightPanel] = useState(true);
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
@@ -338,6 +339,14 @@ export function TradingPage() {
                   height="100%"
                 />
               </div>
+            )}
+            {rightPanel === "insights" && (
+              <SymbolInsightsPanel
+                symbol={selectedSymbol}
+                symbolInfo={symbolInfo}
+                candles={replayCandles ?? candles ?? []}
+                tick={tick}
+              />
             )}
           </div>
         )}
