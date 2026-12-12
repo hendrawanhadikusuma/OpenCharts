@@ -71,6 +71,7 @@ export interface ChartToolbarProps {
   onSymbolChange: (s: string) => void;
   timeframe: Timeframe;
   onTimeframeChange: (tf: Timeframe) => void;
+  dailyOnly?: boolean;
   activeIndicators: IndicatorInstance[];
   onAddIndicator: (type: IndicatorType) => void;
   onAddEmaPreset: () => void;
@@ -122,6 +123,7 @@ export function ChartToolbar({
   onSymbolChange,
   timeframe,
   onTimeframeChange,
+  dailyOnly = false,
   activeIndicators,
   onAddIndicator,
   onAddEmaPreset,
@@ -307,14 +309,14 @@ export function ChartToolbar({
           <button
             key={tf}
             onClick={() => onTimeframeChange(tf)}
-            disabled={isReplaying}
-            title={isReplaying ? "Timeframe is fixed to 1m during replay" : undefined}
+            disabled={isReplaying || (dailyOnly && tf !== "1d")}
+            title={isReplaying ? "Timeframe is fixed to 1m during replay" : dailyOnly && tf !== "1d" ? "Yahoo IDX supports daily candles only" : undefined}
             className={cn(
               "px-2 py-1 rounded-md text-xs font-medium transition-all",
               tf === timeframe
                 ? "bg-primary text-primary-foreground shadow-sm"
                 : "hover:bg-secondary/80 text-muted-foreground hover:text-foreground",
-              isReplaying && "opacity-40 cursor-default",
+              (isReplaying || (dailyOnly && tf !== "1d")) && "opacity-40 cursor-default",
             )}
           >
             {tf}

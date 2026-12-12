@@ -182,6 +182,7 @@ export function TradingPage() {
         onSymbolChange={setSelectedSymbol}
         timeframe={timeframe}
         onTimeframeChange={handleTimeframeChange}
+        dailyOnly={import.meta.env.VITE_ADAPTER === "yahoo-idx"}
         activeIndicators={activeIndicators}
         onAddIndicator={addIndicator}
         onAddEmaPreset={addEmaPreset}

@@ -389,8 +389,8 @@ export const useTradingStore = create<TradingState>((set, get) => ({
   loadSymbols: async () => {
     const symbols = await api.getSymbols();
     set({ symbols });
-    // Hyperliquid has no demo "BTCUSD": land on a real market (prefer BTC) once symbols load.
-    if (isHyperliquidMode() && symbols.length > 0) {
+    // Live adapters with their own symbol universe must replace the demo default.
+    if ((isHyperliquidMode() || import.meta.env.VITE_ADAPTER === "yahoo-idx") && symbols.length > 0) {
       const cur = get().selectedSymbol;
       if (!symbols.some((x) => x.name === cur)) {
         const pick = symbols.find((x) => x.name === "BTC") ?? symbols[0];
@@ -483,12 +483,14 @@ export const useTradingStore = create<TradingState>((set, get) => ({
     }));
   },
 
-  setSelectedSymbol: (symbol) =>
+  setSelectedSymbol: (symbol) => {
+    if (import.meta.env.VITE_ADAPTER === "yahoo-idx") wsClient.setSymbolInterest([symbol]);
     set((state) =>
       state.selectedSymbol === symbol
         ? { selectedSymbol: symbol }
         : { selectedSymbol: symbol, liveCandleUpdates: {} },
-    ),
+    );
+  },
   setPositions: (positions) => set({ positions }),
   setOrders: (orders) => set({ orders }),
   setReplaySessionDate: (date) => set({ replaySessionDate: date }),

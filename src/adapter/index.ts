@@ -33,3 +33,4 @@ export type {
   TradingGateway,
   Unsubscribe,
 } from "./types.ts";
+export { createYahooIdxAdapter, type YahooIdxAdapterOptions } from "./yahoo-idx.ts";

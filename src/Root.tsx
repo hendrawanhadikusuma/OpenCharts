@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { createDemoAdapter } from "./adapter/demo.ts";
+import { createYahooIdxAdapter } from "./adapter/yahoo-idx.ts";
 import { OpenChartsProvider } from "./adapter/provider.tsx";
 import type { OpenChartsAdapter } from "./adapter/types.ts";
 import { chooseAdapter } from "./adapterChoice.ts";
@@ -16,6 +17,7 @@ import { Terminal } from "./terminal/Terminal.tsx";
  *  - `VITE_ADAPTER=hyperliquid`, or no `VITE_ADAPTER` with `VITE_HL_BUILDER_ADDRESS`
  *    set: the Hyperliquid broker (live markets, real wallet, real orders).
  *  - `VITE_ADAPTER=binance`: the live-market-data example from examples/binance-adapter.
+ *  - `VITE_ADAPTER=yahoo-idx`: read-only IDX symbols and delayed Yahoo quotes via a proxy.
  *  - `VITE_ADAPTER=demo`, or nothing configured: the bundled demo data.
  *
  * The Hyperliquid and Binance code is loaded lazily, so neither reaches the
@@ -36,9 +38,11 @@ function Loading() {
 
 function BinanceOrDemo() {
   const wantsBinance = choice === "binance";
-  const [adapter, setAdapter] = useState<OpenChartsAdapter | null>(() =>
-    wantsBinance ? null : createDemoAdapter(),
-  );
+  const wantsYahooIdx = choice === "yahoo-idx";
+  const [adapter, setAdapter] = useState<OpenChartsAdapter | null>(() => {
+    if (wantsYahooIdx) return createYahooIdxAdapter({ baseUrl: import.meta.env.VITE_YAHOO_PROXY_URL });
+    return wantsBinance ? null : createDemoAdapter();
+  });
 
   useEffect(() => {
     if (!wantsBinance) return;

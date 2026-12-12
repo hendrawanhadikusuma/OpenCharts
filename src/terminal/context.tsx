@@ -67,6 +67,7 @@ import { getPipDigits } from "../pages/trading/utils.ts";
 
 /** Stored timeframe for a symbol, or the 15m default. */
 function readStoredTimeframe(symbol: string): Timeframe {
+  if (import.meta.env.VITE_ADAPTER === "yahoo-idx") return "1d";
   const saved = safeStorage.getItem(`tf_${symbol}`);
   return saved && TIMEFRAMES.includes(saved as Timeframe) ? (saved as Timeframe) : "15m";
 }
@@ -124,8 +125,9 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
     timeframeBySymbol[selectedSymbol] ?? readStoredTimeframe(selectedSymbol);
   const setTimeframe = useCallback(
     (tf: Timeframe) => {
-      setTimeframeBySymbol((prev) => ({ ...prev, [selectedSymbol]: tf }));
-      safeStorage.setItem(`tf_${selectedSymbol}`, tf);
+      const next = import.meta.env.VITE_ADAPTER === "yahoo-idx" ? "1d" : tf;
+      setTimeframeBySymbol((prev) => ({ ...prev, [selectedSymbol]: next }));
+      safeStorage.setItem(`tf_${selectedSymbol}`, next);
     },
     [selectedSymbol],
   );
