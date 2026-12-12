@@ -5,6 +5,7 @@
 
 const YAHOO_CHART = "https://query1.finance.yahoo.com/v8/finance/chart";
 const YAHOO_SUMMARY = "https://query1.finance.yahoo.com/v10/finance/quoteSummary";
+const TV_DESCRIPTION = "https://www.tradingview.com/api/v1/symbol-ast-description/";
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
   "access-control-allow-origin": "*",
@@ -128,6 +129,16 @@ async function yahooSummary(symbol, modules, ttlSeconds) {
   if (!response.ok) throw new Error(`Yahoo returned ${response.status}`);
   const payload = await response.json();
   return payload?.quoteSummary?.result?.[0] ?? null;
+}
+
+async function tradingViewDescription(symbol) {
+  const url = new URL(TV_DESCRIPTION);
+  url.searchParams.set("symbol", `IDX:${symbol.toUpperCase()}`);
+  const response = await cachedFetch(new Request(url), 86_400);
+  if (!response.ok) throw new Error(`TradingView returned ${response.status}`);
+  const payload = await response.json();
+  const text = Array.isArray(payload?.children) ? payload.children.filter((item) => typeof item === "string").join(" ") : "";
+  return text || null;
 }
 
 function rawValue(value) {
@@ -368,6 +379,17 @@ async function handle(request, env) {
       }
     }
     return json({ quotes });
+  }
+
+  const descriptionMatch = url.pathname.match(/^\/api\/tradingview\/profile\/([^/]+)$/);
+  if (descriptionMatch) {
+    const symbol = decodeURIComponent(descriptionMatch[1]);
+    if (!/^[A-Z0-9.-]{1,20}$/i.test(symbol)) return json({ error: "Invalid symbol" }, { status: 400 });
+    try {
+      return json({ description: await tradingViewDescription(symbol) }, { headers: { "cache-control": "public, max-age=86400" } });
+    } catch (error) {
+      return json({ error: String(error) }, { status: 502 });
+    }
   }
 
   const fundamentalsMatch = url.pathname.match(/^\/api\/yahoo\/fundamentals\/([^/]+)$/);

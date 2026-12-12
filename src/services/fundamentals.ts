@@ -21,6 +21,7 @@ export interface FundamentalsData {
 
 const cache = new Map<string, { expiresAt: number; value: FundamentalsData | null }>();
 const CACHE_MS = 6 * 60 * 60 * 1_000;
+const descriptionCache = new Map<string, { expiresAt: number; value: string | null }>();
 
 export async function getFundamentals(symbol: string, baseUrl = "/api"): Promise<FundamentalsData | null> {
   if (symbol.includes("_")) return null;
@@ -31,4 +32,15 @@ export async function getFundamentals(symbol: string, baseUrl = "/api"): Promise
   const payload = (await response.json()) as { fundamentals?: FundamentalsData | null };
   cache.set(symbol, { expiresAt: Date.now() + CACHE_MS, value: payload.fundamentals ?? null });
   return payload.fundamentals ?? null;
+}
+
+export async function getSymbolDescription(symbol: string, baseUrl = "/api"): Promise<string | null> {
+  if (symbol.includes("_")) return null;
+  const cached = descriptionCache.get(symbol);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+  const response = await fetch(`${baseUrl.replace(/\/$/, "")}/tradingview/profile/${encodeURIComponent(symbol)}`);
+  if (!response.ok) throw new Error(`Profile request failed (${response.status})`);
+  const payload = (await response.json()) as { description?: string | null };
+  descriptionCache.set(symbol, { expiresAt: Date.now() + 24 * 60 * 60 * 1_000, value: payload.description ?? null });
+  return payload.description ?? null;
 }
