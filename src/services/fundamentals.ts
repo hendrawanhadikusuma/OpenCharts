@@ -5,6 +5,11 @@ export interface FundamentalsData {
     industry: string | null;
     employees: number | null;
     summary: string | null;
+    ceo: string | null;
+    location: string | null;
+    founded: string | null;
+    isin: string | null;
+    currency: string | null;
   };
   stats: {
     marketCap: number | null;
@@ -13,10 +18,24 @@ export interface FundamentalsData {
     beta: number | null;
     eps: number | null;
     sharesOutstanding: number | null;
+    floatShares: number | null;
     targetPrice: number | null;
     returnOnEquity: number | null;
+    priceSales: number | null;
+    revenue: number | null;
+    netIncome: number | null;
   };
   earnings: { dates: Array<number | string> };
+  financials: {
+    currency: string | null;
+    fiscalPeriod: string | null;
+    totalAssets: number | null;
+    totalLiabilities: number | null;
+    freeCashFlow: number | null;
+    operatingCashFlow: number | null;
+    revenue: number | null;
+    netIncome: number | null;
+  };
 }
 
 const cache = new Map<string, { expiresAt: number; value: FundamentalsData | null }>();
@@ -27,7 +46,20 @@ export async function getFundamentals(symbol: string, baseUrl = "/api"): Promise
   if (symbol.includes("_")) return null;
   const cached = cache.get(symbol);
   if (cached && cached.expiresAt > Date.now()) return cached.value;
-  const response = await fetch(`${baseUrl.replace(/\/$/, "")}/yahoo/fundamentals/${encodeURIComponent(symbol)}`);
+  const base = baseUrl.replace(/\/$/, "");
+  try {
+    const response = await fetch(`${base}/tradingview/overview/${encodeURIComponent(symbol)}`);
+    if (response.ok) {
+      const payload = (await response.json()) as { fundamentals?: FundamentalsData | null };
+      if (payload.fundamentals) {
+        cache.set(symbol, { expiresAt: Date.now() + CACHE_MS, value: payload.fundamentals });
+        return payload.fundamentals;
+      }
+    }
+  } catch {
+    // Yahoo remains the fallback when TradingView's undocumented endpoint changes.
+  }
+  const response = await fetch(`${base}/yahoo/fundamentals/${encodeURIComponent(symbol)}`);
   if (!response.ok) throw new Error(`Fundamentals request failed (${response.status})`);
   const payload = (await response.json()) as { fundamentals?: FundamentalsData | null };
   cache.set(symbol, { expiresAt: Date.now() + CACHE_MS, value: payload.fundamentals ?? null });

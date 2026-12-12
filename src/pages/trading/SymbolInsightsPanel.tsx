@@ -16,12 +16,12 @@ const INSIGHTS: Array<{ key: InsightKey; label: string; available: boolean }> = 
   { key: "ranges", label: "Price ranges", available: true },
   { key: "news", label: "Latest news", available: false },
   { key: "notes", label: "Notes", available: true },
-  { key: "stats", label: "Key stats", available: false },
+  { key: "stats", label: "Key stats", available: true },
   { key: "valuation", label: "Valuation history", available: false },
   { key: "pricing", label: "Pricing model", available: false },
-  { key: "earnings", label: "Earnings", available: false },
+  { key: "earnings", label: "Earnings", available: true },
   { key: "dividends", label: "Dividends", available: false },
-  { key: "financials", label: "Financials", available: false },
+  { key: "financials", label: "Financials", available: true },
   { key: "breadth", label: "Market breadth", available: false },
   { key: "performance", label: "Performance", available: true },
   { key: "seasonals", label: "Seasonals", available: true },
@@ -34,6 +34,13 @@ const INSIGHTS: Array<{ key: InsightKey; label: string; available: boolean }> = 
 
 function pct(value: number | null): string {
   return value == null || !Number.isFinite(value) ? "—" : `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
+}
+
+function formatEarningsDate(value: number | string | undefined): string {
+  if (value == null) return "Unavailable";
+  const numeric = Number(value);
+  const date = new Date(numeric < 1e12 ? numeric * 1_000 : numeric);
+  return Number.isFinite(date.getTime()) ? date.toLocaleDateString() : "Unavailable";
 }
 
 function Metric({ label, value }: { label: string; value: string }) {
@@ -80,7 +87,7 @@ export function SymbolInsightsPanel({
   const [notes, setNotes] = useState(() => safeStorage.getItem(`symbol_notes_${symbol}`) ?? "");
   const [fundamentals, setFundamentals] = useState<FundamentalsData | null>(null);
   const [description, setDescription] = useState<string | null>(null);
-  const [fundamentalsLoading, setFundamentalsLoading] = useState(false);
+  const [fundamentalsLoading, setFundamentalsLoading] = useState(true);
   useEffect(() => {
     let cancelled = false;
     void getSymbolDescription(symbol)
@@ -185,10 +192,11 @@ export function SymbolInsightsPanel({
         {enabled.seasonals && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Seasonals</h4><div className="grid grid-cols-6 gap-1">{metrics.seasonal.map(([month, value]) => <div key={month} className={`rounded px-1 py-1 text-center text-[10px] ${value == null ? "bg-secondary text-muted-foreground" : value >= 0 ? "bg-emerald-500/20 text-emerald-300" : "bg-rose-500/20 text-rose-300"}`}><div>{new Date(Date.UTC(2024, month, 1)).toLocaleString("en", { month: "short" })}</div><div>{pct(value)}</div></div>)}</div></section>}
         {enabled.technicals && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Technicals</h4><Sparkline values={metrics.closes} /><TechnicalGauge value={metrics.rsi14} /><Metric label="EMA 20" value={metrics.ema20 == null ? "—" : formatNumber(metrics.ema20, 2)} /><Metric label="ATR 14" value={metrics.atr14 == null ? "—" : formatNumber(metrics.atr14, 2)} /></section>}
         {enabled.notes && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Notes</h4><textarea value={notes} onChange={(event) => saveNotes(event.target.value)} placeholder="Write a note for this symbol…" className="min-h-20 w-full resize-y rounded border border-border bg-background px-2 py-1.5 text-xs text-foreground" /></section>}
-        {enabled.stats && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Key stats</h4>{fundamentalsLoading ? <div className="text-[11px] text-muted-foreground">Loading fundamentals…</div> : fundamentals ? <><Metric label="Market cap" value={fundamentals.stats.marketCap == null ? "—" : formatNumber(fundamentals.stats.marketCap, 0)} /><Metric label="P/E (TTM)" value={fundamentals.stats.trailingPe == null ? "—" : fundamentals.stats.trailingPe.toFixed(2)} /><Metric label="EPS (TTM)" value={fundamentals.stats.eps == null ? "—" : formatNumber(fundamentals.stats.eps, 2)} /><Metric label="Dividend yield" value={fundamentals.stats.dividendYield == null ? "—" : `${(fundamentals.stats.dividendYield * 100).toFixed(2)}%`} /><Metric label="Beta" value={fundamentals.stats.beta == null ? "—" : fundamentals.stats.beta.toFixed(2)} /></> : <div className="text-[11px] text-muted-foreground">Unavailable for this symbol.</div>}</section>}
-        {enabled.earnings && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Earnings</h4><Metric label="Next report" value={fundamentals?.earnings.dates[0] ? new Date(fundamentals.earnings.dates[0]).toLocaleDateString() : "Unavailable"} /></section>}
-        {enabled.profile && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Profile</h4><Metric label="Name" value={symbolInfo?.displayName ?? symbol} /><Metric label="Category" value={fundamentals?.profile.sector ?? symbolInfo?.category ?? "—"} /><Metric label="Industry" value={fundamentals?.profile.industry ?? "—"} /><Metric label="Employees" value={fundamentals?.profile.employees == null ? "—" : formatNumber(fundamentals.profile.employees, 0)} />{description && <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">{description}</p>}</section>}
-        {INSIGHTS.filter((item) => !item.available && enabled[item.key] && !(fundamentals && ["stats", "earnings"].includes(item.key))).map((item) => <div key={item.key} className="rounded border border-dashed border-border p-2 text-[11px] text-muted-foreground">{item.label} requires a connected fundamentals or news provider.</div>)}
+        {enabled.stats && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Key stats</h4>{fundamentalsLoading ? <div className="text-[11px] text-muted-foreground">Loading fundamentals…</div> : fundamentals ? <><Metric label="Market cap" value={fundamentals.stats.marketCap == null ? "—" : formatNumber(fundamentals.stats.marketCap, 0)} /><Metric label="P/E (TTM)" value={fundamentals.stats.trailingPe == null ? "—" : fundamentals.stats.trailingPe.toFixed(2)} /><Metric label="EPS (TTM)" value={fundamentals.stats.eps == null ? "—" : formatNumber(fundamentals.stats.eps, 2)} /><Metric label="Dividend yield" value={fundamentals.stats.dividendYield == null ? "—" : `${(fundamentals.stats.dividendYield * 100).toFixed(2)}%`} /><Metric label="Beta" value={fundamentals.stats.beta == null ? "—" : fundamentals.stats.beta.toFixed(2)} /><Metric label="Revenue" value={fundamentals.stats.revenue == null ? "—" : formatNumber(fundamentals.stats.revenue, 0)} /><Metric label="Net income" value={fundamentals.stats.netIncome == null ? "—" : formatNumber(fundamentals.stats.netIncome, 0)} /><Metric label="Price / sales" value={fundamentals.stats.priceSales == null ? "—" : fundamentals.stats.priceSales.toFixed(2)} /></> : <div className="text-[11px] text-muted-foreground">Unavailable for this symbol.</div>}</section>}
+        {enabled.earnings && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Earnings</h4><Metric label="Next report" value={formatEarningsDate(fundamentals?.earnings.dates[0])} /></section>}
+        {enabled.financials && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Financials</h4><Metric label="Period" value={fundamentals?.financials?.fiscalPeriod ?? "—"} /><Metric label="Total assets" value={fundamentals?.financials?.totalAssets == null ? "—" : formatNumber(fundamentals.financials.totalAssets, 0)} /><Metric label="Total liabilities" value={fundamentals?.financials?.totalLiabilities == null ? "—" : formatNumber(fundamentals.financials.totalLiabilities, 0)} /><Metric label="Free cash flow" value={fundamentals?.financials?.freeCashFlow == null ? "—" : formatNumber(fundamentals.financials.freeCashFlow, 0)} /><Metric label="Operating cash flow" value={fundamentals?.financials?.operatingCashFlow == null ? "—" : formatNumber(fundamentals.financials.operatingCashFlow, 0)} /></section>}
+        {enabled.profile && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Profile</h4><Metric label="Name" value={symbolInfo?.displayName ?? symbol} /><Metric label="Category" value={fundamentals?.profile.sector ?? symbolInfo?.category ?? "—"} /><Metric label="Industry" value={fundamentals?.profile.industry ?? "—"} /><Metric label="CEO" value={fundamentals?.profile.ceo ?? "—"} /><Metric label="Employees" value={fundamentals?.profile.employees == null ? "—" : formatNumber(fundamentals.profile.employees, 0)} /><Metric label="Location" value={fundamentals?.profile.location ?? "—"} /><Metric label="Founded" value={fundamentals?.profile.founded ?? "—"} /><Metric label="Website" value={fundamentals?.profile.website ?? "—"} />{description && <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">{description}</p>}</section>}
+        {INSIGHTS.filter((item) => !item.available && enabled[item.key] && !(fundamentals && ["stats", "earnings", "financials"].includes(item.key))).map((item) => <div key={item.key} className="rounded border border-dashed border-border p-2 text-[11px] text-muted-foreground">{item.label} requires a connected fundamentals or news provider.</div>)}
       </div>
     </div>
   );

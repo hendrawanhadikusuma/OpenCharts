@@ -6,6 +6,7 @@
 const YAHOO_CHART = "https://query1.finance.yahoo.com/v8/finance/chart";
 const YAHOO_SUMMARY = "https://query1.finance.yahoo.com/v10/finance/quoteSummary";
 const TV_DESCRIPTION = "https://www.tradingview.com/api/v1/symbol-ast-description/";
+const TV_SYMBOL_PAGE = "https://www.tradingview.com/symbols";
 const TV_NEWS = "https://news-mediator.tradingview.com/public/view/v1/symbol";
 const MACRO_NEWS_SYMBOLS = ["IDX:COMPOSITE", "TVC:DXY", "TVC:US10Y", "NYMEX:CL1!"];
 const JSON_HEADERS = {
@@ -143,6 +144,76 @@ async function tradingViewDescription(symbol) {
   return text || null;
 }
 
+async function tradingViewJson(path, ttlSeconds) {
+  const url = new URL(path);
+  url.searchParams.set("component-data-only", "1");
+  const response = await cachedFetch(new Request(url), ttlSeconds);
+  if (!response.ok) throw new Error(`TradingView page returned ${response.status}`);
+  return response.json();
+}
+
+function tvNumber(value) {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function tvDate(value) {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function mapTradingViewFundamentals(overview, financials) {
+  const symbol = overview?.data?.symbol || {};
+  const descriptions = financials?.descriptions || {};
+  const balance = descriptions["Balance sheet"]?.data || {};
+  const cashFlow = descriptions["Cash flow"]?.data || {};
+  const income = descriptions["Income statements"]?.data || {};
+  const statistics = descriptions.Statistics?.data || {};
+  const dividends = descriptions.Dividends?.data || {};
+  const nextEarnings = tvDate(symbol.earnings_release_next_date_fq);
+  const lastEarnings = tvDate(symbol.earnings_release_date);
+  const dividendYield = tvNumber(dividends.dividendsYield);
+  return {
+    profile: {
+      website: typeof symbol.web_site_url === "string" ? symbol.web_site_url : null,
+      sector: typeof symbol.sector === "string" ? symbol.sector : null,
+      industry: typeof symbol.industry === "string" ? symbol.industry : null,
+      employees: tvNumber(symbol.number_of_employees),
+      summary: typeof symbol.short_description === "string" ? symbol.short_description : null,
+      ceo: typeof symbol.ceo === "string" ? symbol.ceo : null,
+      location: typeof symbol.location === "string" ? symbol.location : null,
+      founded: typeof symbol.founded === "string" ? symbol.founded : null,
+      isin: typeof symbol.isin_displayed === "string" ? symbol.isin_displayed : null,
+      currency: typeof symbol.fundamental_currency_code === "string" ? symbol.fundamental_currency_code : null,
+    },
+    stats: {
+      marketCap: tvNumber(symbol.market_cap_basic),
+      trailingPe: tvNumber(symbol.price_earnings_ttm),
+      dividendYield: dividendYield == null ? null : dividendYield / 100,
+      beta: tvNumber(symbol.beta_1_year),
+      eps: tvNumber(symbol.earnings_per_share_basic_ttm),
+      sharesOutstanding: tvNumber(symbol.total_shares_outstanding),
+      floatShares: tvNumber(symbol.float_shares_outstanding_current),
+      targetPrice: null,
+      returnOnEquity: null,
+      priceSales: tvNumber(statistics.priceSalesRatio),
+      revenue: tvNumber(symbol.total_revenue_fy),
+      netIncome: tvNumber(symbol.net_income),
+    },
+    earnings: { dates: [nextEarnings, lastEarnings].filter((value) => value != null) },
+    financials: {
+      currency: typeof financials?.initFinancialsQuotes?.fundamental_currency_code === "string"
+        ? financials.initFinancialsQuotes.fundamental_currency_code.trim()
+        : null,
+      fiscalPeriod: typeof balance.fiscalPeriod === "string" ? balance.fiscalPeriod : null,
+      totalAssets: tvNumber(balance.totalAssets),
+      totalLiabilities: tvNumber(balance.totalLiabilities),
+      freeCashFlow: tvNumber(cashFlow.freeCashFlow),
+      operatingCashFlow: tvNumber(cashFlow.cashOperatingActivities),
+      revenue: tvNumber(income.totalRevenue ?? descriptions.Revenue?.data?.revenue),
+      netIncome: tvNumber(income.netIncome),
+    },
+  };
+}
+
 function safeTradingViewSymbol(symbol) {
   return /^[A-Z0-9_.:!/-]{1,40}$/i.test(symbol);
 }
@@ -214,6 +285,11 @@ function mapFundamentals(result) {
       industry: profile.industry ?? null,
       employees: rawValue(profile.fullTimeEmployees) ?? null,
       summary: profile.longBusinessSummary ?? null,
+      ceo: null,
+      location: null,
+      founded: null,
+      isin: null,
+      currency: rawValue(price.currency) ?? null,
     },
     stats: {
       marketCap: rawValue(price.marketCap) ?? null,
@@ -222,11 +298,25 @@ function mapFundamentals(result) {
       beta: rawValue(stats.beta) ?? rawValue(detail.beta) ?? null,
       eps: rawValue(stats.trailingEps) ?? null,
       sharesOutstanding: rawValue(stats.sharesOutstanding) ?? null,
+      floatShares: null,
       targetPrice: rawValue(financial.targetMeanPrice) ?? null,
       returnOnEquity: rawValue(financial.returnOnEquity) ?? null,
+      priceSales: null,
+      revenue: null,
+      netIncome: null,
     },
     earnings: {
       dates: (earnings.earnings?.earningsDate || []).map((item) => rawValue(item)).filter(Boolean),
+    },
+    financials: {
+      currency: rawValue(price.currency) ?? null,
+      fiscalPeriod: null,
+      totalAssets: null,
+      totalLiabilities: null,
+      freeCashFlow: null,
+      operatingCashFlow: null,
+      revenue: null,
+      netIncome: null,
     },
   };
 }
@@ -447,6 +537,22 @@ async function handle(request, env) {
     if (symbols.length === 0) return json({ error: "A valid symbol is required" }, { status: 400 });
     try {
       return json({ news: await collectNews(symbols) }, { headers: { "cache-control": "public, max-age=300" } });
+    } catch (error) {
+      return json({ error: String(error) }, { status: 502 });
+    }
+  }
+
+  const tradingViewOverviewMatch = url.pathname.match(/^\/api\/tradingview\/overview\/([^/]+)$/);
+  if (tradingViewOverviewMatch) {
+    const symbol = decodeURIComponent(tradingViewOverviewMatch[1]).toUpperCase();
+    if (!safeSymbol(symbol)) return json({ error: "Invalid symbol" }, { status: 400 });
+    try {
+      const slug = `IDX-${symbol}`;
+      const [overview, financials] = await Promise.all([
+        tradingViewJson(`${TV_SYMBOL_PAGE}/${slug}/`, 21_600),
+        tradingViewJson(`${TV_SYMBOL_PAGE}/${slug}/financials-overview/`, 21_600),
+      ]);
+      return json({ fundamentals: mapTradingViewFundamentals(overview, financials) }, { headers: { "cache-control": "public, max-age=21600" } });
     } catch (error) {
       return json({ error: String(error) }, { status: 502 });
     }
