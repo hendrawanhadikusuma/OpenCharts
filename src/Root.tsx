@@ -40,7 +40,13 @@ function BinanceOrDemo() {
   const wantsBinance = choice === "binance";
   const wantsYahooIdx = choice === "yahoo-idx";
   const [adapter, setAdapter] = useState<OpenChartsAdapter | null>(() => {
-    if (wantsYahooIdx) return createYahooIdxAdapter({ baseUrl: import.meta.env.VITE_YAHOO_PROXY_URL });
+    if (wantsYahooIdx) {
+      const quotePollMs = Number(import.meta.env.VITE_YAHOO_QUOTE_POLL_MS);
+      return createYahooIdxAdapter({
+        baseUrl: import.meta.env.VITE_YAHOO_PROXY_URL,
+        quotePollMs: Number.isFinite(quotePollMs) && quotePollMs > 0 ? quotePollMs : undefined,
+      });
+    }
     return wantsBinance ? null : createDemoAdapter();
   });
 

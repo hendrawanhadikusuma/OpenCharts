@@ -26,7 +26,7 @@ export type ConnectionState = "connected" | "connecting" | "reconnecting" | "dis
 
 export interface CandleRequest {
   symbol: string;
-  /** "1m" | "5m" | "15m" | "30m" | "1h" | "4h" | "1d" | "1w" */
+  /** "1m" | "5m" | "15m" | "30m" | "1h" | "4h" | "1d" | "1w" | "1mo" */
   timeframe: string;
   /** Most recent N bars. Omitted means "whatever you have". */
   limit?: number;

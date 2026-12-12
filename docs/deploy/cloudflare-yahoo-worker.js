@@ -71,6 +71,47 @@ function parseCandles(payload, limit) {
   return candles.slice(-Math.min(Math.max(limit, 1), 2_000));
 }
 
+function aggregateFourHour(candles) {
+  const grouped = new Map();
+  for (const candle of candles) {
+    const bucket = Math.floor(candle.time / 14_400) * 14_400;
+    const current = grouped.get(bucket);
+    if (!current) {
+      grouped.set(bucket, { ...candle, time: bucket });
+      continue;
+    }
+    current.high = Math.max(current.high, candle.high);
+    current.low = Math.min(current.low, candle.low);
+    current.close = candle.close;
+    current.volume += candle.volume;
+  }
+  return [...grouped.values()].sort((a, b) => a.time - b.time);
+}
+
+function yahooInterval(timeframe) {
+  const intervals = {
+    "1m": "1m",
+    "5m": "5m",
+    "15m": "15m",
+    "30m": "30m",
+    "1h": "1h",
+    "4h": "1h",
+    "1d": "1d",
+    "1w": "1wk",
+    "1mo": "1mo",
+  };
+  return intervals[timeframe] || null;
+}
+
+function yahooRange(timeframe) {
+  if (timeframe === "1m") return "7d";
+  if (["5m", "15m", "30m"].includes(timeframe)) return "60d";
+  if (["1h", "4h"].includes(timeframe)) return "730d";
+  if (timeframe === "1w") return "10y";
+  if (timeframe === "1mo") return "20y";
+  return "10y";
+}
+
 async function yahooJson(symbol, params, ttlSeconds) {
   const url = new URL(`${YAHOO_CHART}/${encodeURIComponent(yahooSymbol(symbol))}`);
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, String(value));
@@ -102,12 +143,18 @@ async function handle(request, env) {
     const symbol = decodeURIComponent(candleMatch[1]);
     if (!safeSymbol(symbol)) return json({ error: "Invalid symbol" }, { status: 400 });
     try {
-      const params = { interval: "1d" };
+      const timeframe = url.searchParams.get("timeframe") || "1d";
+      const interval = yahooInterval(timeframe);
+      if (!interval) return json({ error: "Unsupported timeframe" }, { status: 400 });
+      const params = { interval };
       if (url.searchParams.has("fromMs")) params.period1 = Math.floor(Number(url.searchParams.get("fromMs")) / 1000);
       if (url.searchParams.has("toMs")) params.period2 = Math.floor(Number(url.searchParams.get("toMs")) / 1000);
-      if (!params.period1) params.range = "10y";
+      if (!params.period1) params.range = yahooRange(timeframe);
       const payload = await yahooJson(symbol, params, 300);
-      return json({ candles: parseCandles(payload, Number(url.searchParams.get("limit") || 500)) });
+      const sourceLimit = timeframe === "4h" ? Number(url.searchParams.get("limit") || 500) * 4 : Number(url.searchParams.get("limit") || 500);
+      const parsed = parseCandles(payload, sourceLimit);
+      const candles = timeframe === "4h" ? aggregateFourHour(parsed).slice(-2_000) : parsed;
+      return json({ candles: candles.slice(-Math.min(Math.max(Number(url.searchParams.get("limit") || 500), 1), 2_000)) });
     } catch (error) {
       return json({ error: String(error) }, { status: 502 });
     }

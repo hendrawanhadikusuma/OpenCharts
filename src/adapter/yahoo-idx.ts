@@ -107,11 +107,11 @@ export function createYahooIdxAdapter(options: YahooIdxAdapterOptions = {}): Ope
     },
 
     getCandles: async (request: CandleRequest): Promise<Candle[]> => {
-      if (request.timeframe !== "1d") {
-        throw new Error("Yahoo IDX adapter supports daily candles only");
-      }
+      const supported = ["1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w", "1mo"];
+      if (!supported.includes(request.timeframe)) throw new Error("Unsupported Yahoo timeframe");
       const params = new URLSearchParams({
         limit: String(Math.min(Math.max(request.limit ?? 500, 1), 2_000)),
+        timeframe: request.timeframe,
       });
       if (request.fromMs != null) params.set("fromMs", String(request.fromMs));
       if (request.toMs != null) params.set("toMs", String(request.toMs));
