@@ -34,3 +34,5 @@ export type {
   Unsubscribe,
 } from "./types.ts";
 export { createYahooIdxAdapter, type YahooIdxAdapterOptions } from "./yahoo-idx.ts";
+export { createOandaAdapter, type OandaAdapterOptions } from "./oanda.ts";
+export { createHybridAdapter, type HybridAdapterOptions } from "./hybrid.ts";

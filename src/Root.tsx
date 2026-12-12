@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { createDemoAdapter } from "./adapter/demo.ts";
 import { createYahooIdxAdapter } from "./adapter/yahoo-idx.ts";
+import { createOandaAdapter } from "./adapter/oanda.ts";
+import { createHybridAdapter } from "./adapter/hybrid.ts";
 import { OpenChartsProvider } from "./adapter/provider.tsx";
 import type { OpenChartsAdapter } from "./adapter/types.ts";
 import { chooseAdapter } from "./adapterChoice.ts";
@@ -18,6 +20,8 @@ import { Terminal } from "./terminal/Terminal.tsx";
  *    set: the Hyperliquid broker (live markets, real wallet, real orders).
  *  - `VITE_ADAPTER=binance`: the live-market-data example from examples/binance-adapter.
  *  - `VITE_ADAPTER=yahoo-idx`: read-only IDX symbols and delayed Yahoo quotes via a proxy.
+ *  - `VITE_ADAPTER=oanda`: OANDA Practice forex prices via the same proxy.
+ *  - `VITE_ADAPTER=hybrid`: Yahoo IDX plus OANDA Practice forex.
  *  - `VITE_ADAPTER=demo`, or nothing configured: the bundled demo data.
  *
  * The Hyperliquid and Binance code is loaded lazily, so neither reaches the
@@ -39,12 +43,24 @@ function Loading() {
 function BinanceOrDemo() {
   const wantsBinance = choice === "binance";
   const wantsYahooIdx = choice === "yahoo-idx";
+  const wantsOanda = choice === "oanda";
+  const wantsHybrid = choice === "hybrid";
   const [adapter, setAdapter] = useState<OpenChartsAdapter | null>(() => {
     if (wantsYahooIdx) {
       const quotePollMs = Number(import.meta.env.VITE_YAHOO_QUOTE_POLL_MS);
       return createYahooIdxAdapter({
         baseUrl: import.meta.env.VITE_YAHOO_PROXY_URL,
         quotePollMs: Number.isFinite(quotePollMs) && quotePollMs > 0 ? quotePollMs : undefined,
+      });
+    }
+    if (wantsOanda) return createOandaAdapter({ baseUrl: import.meta.env.VITE_YAHOO_PROXY_URL });
+    if (wantsHybrid) {
+      return createHybridAdapter({
+        yahoo: createYahooIdxAdapter({
+          baseUrl: import.meta.env.VITE_YAHOO_PROXY_URL,
+          quotePollMs: Number(import.meta.env.VITE_YAHOO_QUOTE_POLL_MS) || undefined,
+        }).marketData,
+        oanda: createOandaAdapter({ baseUrl: import.meta.env.VITE_YAHOO_PROXY_URL }).marketData,
       });
     }
     return wantsBinance ? null : createDemoAdapter();

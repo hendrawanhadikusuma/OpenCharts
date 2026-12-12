@@ -126,6 +126,94 @@ async function symbolSnapshot(request, env) {
   return parseSymbols(await response.text());
 }
 
+function oandaBase(env) {
+  return env.OANDA_ENV === "live"
+    ? "https://api-fxtrade.oanda.com"
+    : "https://api-fxpractice.oanda.com";
+}
+
+function oandaStreamBase(env) {
+  return env.OANDA_ENV === "live"
+    ? "https://stream-fxtrade.oanda.com"
+    : "https://stream-fxpractice.oanda.com";
+}
+
+function oandaHeaders(env) {
+  return {
+    authorization: `Bearer ${env.OANDA_API_TOKEN}`,
+    accept: "application/json",
+  };
+}
+
+function oandaGranularity(timeframe) {
+  return {
+    "1m": "M1",
+    "5m": "M5",
+    "15m": "M15",
+    "30m": "M30",
+    "1h": "H1",
+    "4h": "H4",
+    "1d": "D",
+    "1w": "W",
+    "1mo": "M",
+  }[timeframe] || null;
+}
+
+function oandaInstrumentName(value) {
+  return /^[A-Z]{3}_[A-Z]{3}$/.test(value) ? value : null;
+}
+
+async function oandaJson(path, env, params) {
+  if (!env.OANDA_ACCOUNT_ID || !env.OANDA_API_TOKEN) throw new Error("OANDA secrets are not configured");
+  const url = new URL(`${oandaBase(env)}${path}`);
+  for (const [key, value] of Object.entries(params || {})) url.searchParams.set(key, String(value));
+  const response = await fetch(url, { headers: oandaHeaders(env) });
+  if (!response.ok) throw new Error(`OANDA returned ${response.status}`);
+  return response.json();
+}
+
+function oandaSymbol(row) {
+  const pipLocation = Number(row.pipLocation ?? -4);
+  const tickSize = 10 ** pipLocation;
+  const marginRate = Number(row.marginRate ?? 0.02);
+  return {
+    id: row.name,
+    name: row.name,
+    displayName: row.displayName || row.name.replace("_", "/"),
+    category: "FOREX",
+    contractSize: 1,
+    tickSize,
+    tickValue: tickSize,
+    marginPercent: marginRate * 100,
+    maxLeverage: marginRate > 0 ? 1 / marginRate : 1,
+    commission: 0,
+    swapLong: 0,
+    swapShort: 0,
+    tradingHoursStart: null,
+    tradingHoursEnd: null,
+    isActive: true,
+  };
+}
+
+function oandaCandles(payload) {
+  return (payload.candles || []).filter((candle) => candle.mid).map((candle) => ({
+    time: Math.floor(new Date(candle.time).getTime() / 1000),
+    open: Number(candle.mid.o),
+    high: Number(candle.mid.h),
+    low: Number(candle.mid.l),
+    close: Number(candle.mid.c),
+    volume: Number(candle.volume || 0),
+  }));
+}
+
+function oandaPriceEvent(price) {
+  const bid = Number(price.bids?.[0]?.price);
+  const ask = Number(price.asks?.[0]?.price);
+  if (!price.instrument || !Number.isFinite(bid) || !Number.isFinite(ask)) return null;
+  const parsedTime = Date.parse(price.time || "");
+  return { symbol: price.instrument, bid, ask, timestamp: Number.isFinite(parsedTime) ? parsedTime : Date.now() };
+}
+
 async function handle(request, env) {
   const url = new URL(request.url);
   if (request.method !== "GET") return json({ error: "GET required" }, { status: 405 });
@@ -136,6 +224,60 @@ async function handle(request, env) {
     } catch (error) {
       return json({ error: String(error) }, { status: 500 });
     }
+  }
+
+  if (url.pathname === "/api/oanda/instruments") {
+    try {
+      const payload = await oandaJson(`/v3/accounts/${env.OANDA_ACCOUNT_ID}/instruments`, env);
+      const symbols = (payload.instruments || [])
+        .filter((instrument) => oandaInstrumentName(instrument.name))
+        .map(oandaSymbol);
+      return json({ symbols }, { headers: { "cache-control": "public, max-age=3600" } });
+    } catch (error) {
+      return json({ error: String(error) }, { status: 502 });
+    }
+  }
+
+  const oandaCandleMatch = url.pathname.match(/^\/api\/oanda\/candles\/([^/]+)$/);
+  if (oandaCandleMatch) {
+    const instrument = oandaInstrumentName(decodeURIComponent(oandaCandleMatch[1]));
+    const granularity = oandaGranularity(url.searchParams.get("timeframe") || "1d");
+    if (!instrument || !granularity) return json({ error: "Invalid OANDA candle request" }, { status: 400 });
+    try {
+      const count = Math.min(Math.max(Number(url.searchParams.get("limit") || 500), 1), 5_000);
+      const payload = await oandaJson(`/v3/instruments/${instrument}/candles`, env, { granularity, count, price: "M" });
+      return json({ candles: oandaCandles(payload) });
+    } catch (error) {
+      return json({ error: String(error) }, { status: 502 });
+    }
+  }
+
+  if (url.pathname === "/api/oanda/pricing") {
+    const instruments = (url.searchParams.get("instruments") || "")
+      .split(",").map(oandaInstrumentName).filter(Boolean).slice(0, 50).join(",");
+    if (!instruments) return json({ error: "No valid OANDA instruments" }, { status: 400 });
+    try {
+      const payload = await oandaJson(`/v3/accounts/${env.OANDA_ACCOUNT_ID}/pricing`, env, { instruments });
+      return json({ quotes: (payload.prices || []).map(oandaPriceEvent).filter(Boolean) });
+    } catch (error) {
+      return json({ error: String(error) }, { status: 502 });
+    }
+  }
+
+  if (url.pathname === "/api/oanda/pricing/stream") {
+    const instruments = (url.searchParams.get("instruments") || "")
+      .split(",").map(oandaInstrumentName).filter(Boolean).slice(0, 50).join(",");
+    if (!instruments) return json({ error: "No valid OANDA instruments" }, { status: 400 });
+    if (!env.OANDA_ACCOUNT_ID || !env.OANDA_API_TOKEN) return json({ error: "OANDA secrets are not configured" }, { status: 503 });
+    const upstream = new URL(`${oandaStreamBase(env)}/v3/accounts/${env.OANDA_ACCOUNT_ID}/pricing/stream`);
+    upstream.searchParams.set("instruments", instruments);
+    const response = await fetch(upstream, { headers: oandaHeaders(env) });
+    if (!response.ok) return json({ error: `OANDA returned ${response.status}` }, { status: 502 });
+    return new Response(response.body, { status: response.status, headers: {
+      "content-type": "application/x-ndjson; charset=utf-8",
+      "cache-control": "no-store",
+      "access-control-allow-origin": "*",
+    } });
   }
 
   const candleMatch = url.pathname.match(/^\/api\/yahoo\/candles\/([^/]+)$/);
