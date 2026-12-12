@@ -168,6 +168,8 @@ function mapTradingViewFundamentals(overview, financials) {
   const income = descriptions["Income statements"]?.data || {};
   const statistics = descriptions.Statistics?.data || {};
   const dividends = descriptions.Dividends?.data || {};
+  const earnings = descriptions.Earnings?.data || {};
+  const revenue = descriptions.Revenue?.data || {};
   const nextEarnings = tvDate(symbol.earnings_release_next_date_fq);
   const lastEarnings = tvDate(symbol.earnings_release_date);
   const dividendYield = tvNumber(dividends.dividendsYield);
@@ -198,7 +200,38 @@ function mapTradingViewFundamentals(overview, financials) {
       revenue: tvNumber(symbol.total_revenue_fy),
       netIncome: tvNumber(symbol.net_income),
     },
-    earnings: { dates: [nextEarnings, lastEarnings].filter((value) => value != null) },
+    earnings: {
+      dates: [nextEarnings, lastEarnings].filter((value) => value != null),
+      currency: typeof earnings.currencyCode === "string" ? earnings.currencyCode.trim() : null,
+      lastAmount: tvNumber(earnings.earningsLastAmount),
+      lastEstimate: tvNumber(earnings.earningsLastEstimate),
+      lastSurprise: tvNumber(earnings.earningsLastSurprise),
+      revenueLastAmount: tvNumber(earnings.revenuesLastAmount),
+      revenueLastEstimate: tvNumber(earnings.revenuesLastEstimate),
+      estimate: tvNumber(earnings.earningsEstimate),
+      revenueEstimate: tvNumber(earnings.revenuesEstimate),
+    },
+    dividends: {
+      currency: typeof dividends.currencyCode === "string" ? dividends.currencyCode.trim() : null,
+      type: typeof dividends.dividendType === "string" ? dividends.dividendType : null,
+      recentAmount: tvNumber(dividends.dividendAmountRecent),
+      yield: tvNumber(dividends.dividendsYield) == null ? null : tvNumber(dividends.dividendsYield) / 100,
+      upcomingAmount: tvNumber(dividends.dividendAmountUpcoming),
+      upcomingExDate: tvDate(dividends.dividendExDateUpcoming),
+    },
+    revenueSegments: {
+      currency: typeof revenue.currencyCode === "string" ? revenue.currencyCode.trim() : null,
+      business: revenue.segByBusiness ? {
+        label: typeof revenue.segByBusiness.translatedLabel === "string" ? revenue.segByBusiness.translatedLabel : null,
+        last: tvNumber(revenue.segByBusiness.lastValue),
+        previous: tvNumber(revenue.segByBusiness.prevValue),
+      } : null,
+      region: revenue.segByRegion ? {
+        label: typeof revenue.segByRegion.translatedLabel === "string" ? revenue.segByRegion.translatedLabel : null,
+        last: tvNumber(revenue.segByRegion.lastValue),
+        previous: tvNumber(revenue.segByRegion.prevValue),
+      } : null,
+    },
     financials: {
       currency: typeof financials?.initFinancialsQuotes?.fundamental_currency_code === "string"
         ? financials.initFinancialsQuotes.fundamental_currency_code.trim()
@@ -208,7 +241,7 @@ function mapTradingViewFundamentals(overview, financials) {
       totalLiabilities: tvNumber(balance.totalLiabilities),
       freeCashFlow: tvNumber(cashFlow.freeCashFlow),
       operatingCashFlow: tvNumber(cashFlow.cashOperatingActivities),
-      revenue: tvNumber(income.totalRevenue ?? descriptions.Revenue?.data?.revenue),
+      revenue: tvNumber(income.totalRevenue ?? revenue.revenue),
       netIncome: tvNumber(income.netIncome),
     },
   };
@@ -307,7 +340,24 @@ function mapFundamentals(result) {
     },
     earnings: {
       dates: (earnings.earnings?.earningsDate || []).map((item) => rawValue(item)).filter(Boolean),
+      currency: rawValue(price.currency) ?? null,
+      lastAmount: null,
+      lastEstimate: null,
+      lastSurprise: null,
+      revenueLastAmount: null,
+      revenueLastEstimate: null,
+      estimate: null,
+      revenueEstimate: null,
     },
+    dividends: {
+      currency: rawValue(price.currency) ?? null,
+      type: null,
+      recentAmount: null,
+      yield: rawValue(detail.dividendYield) ?? null,
+      upcomingAmount: null,
+      upcomingExDate: null,
+    },
+    revenueSegments: { currency: rawValue(price.currency) ?? null, business: null, region: null },
     financials: {
       currency: rawValue(price.currency) ?? null,
       fiscalPeriod: null,

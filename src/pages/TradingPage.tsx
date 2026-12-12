@@ -346,6 +346,8 @@ export function TradingPage() {
                 symbolInfo={symbolInfo}
                 candles={replayCandles ?? candles ?? []}
                 tick={tick}
+                theme={isDark ? "dark" : "light"}
+                interval={timeframe}
               />
             )}
           </div>

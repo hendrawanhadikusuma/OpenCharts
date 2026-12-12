@@ -25,7 +25,30 @@ export interface FundamentalsData {
     revenue: number | null;
     netIncome: number | null;
   };
-  earnings: { dates: Array<number | string> };
+  earnings: {
+    dates: Array<number | string>;
+    currency: string | null;
+    lastAmount: number | null;
+    lastEstimate: number | null;
+    lastSurprise: number | null;
+    revenueLastAmount: number | null;
+    revenueLastEstimate: number | null;
+    estimate: number | null;
+    revenueEstimate: number | null;
+  };
+  dividends: {
+    currency: string | null;
+    type: string | null;
+    recentAmount: number | null;
+    yield: number | null;
+    upcomingAmount: number | null;
+    upcomingExDate: number | null;
+  };
+  revenueSegments: {
+    currency: string | null;
+    business: { label: string | null; last: number | null; previous: number | null } | null;
+    region: { label: string | null; last: number | null; previous: number | null } | null;
+  };
   financials: {
     currency: string | null;
     fiscalPeriod: string | null;

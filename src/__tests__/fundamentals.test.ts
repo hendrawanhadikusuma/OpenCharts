@@ -11,6 +11,8 @@ describe("fundamentals service", () => {
           profile: { sector: "Finance", industry: "Major Banks", employees: 10 },
           stats: { marketCap: 100, trailingPe: 6.5 },
           earnings: { dates: [] },
+          dividends: { recentAmount: 53.59, yield: 0.1011 },
+          revenueSegments: { business: null, region: null },
           financials: { fiscalPeriod: "2026-Q3" },
         },
       }), { status: 200 }),
@@ -19,6 +21,7 @@ describe("fundamentals service", () => {
     const result = await getFundamentals("TEST-TV");
 
     expect(result?.stats.trailingPe).toBe(6.5);
+    expect(result?.dividends.recentAmount).toBe(53.59);
     expect(fetchMock).toHaveBeenCalledWith("/api/tradingview/overview/TEST-TV");
   });
 });

@@ -119,7 +119,9 @@ const TV_TECHNICAL_INTERVAL_MAP: Record<string, string> = {
 
 function mapSymbol(symbol: string): string {
   if (TV_SYMBOL_MAP[symbol]) return TV_SYMBOL_MAP[symbol];
+  if (/^[A-Z]{3}_[A-Z]{3}$/.test(symbol)) return `FX_IDC:${symbol.replace("_", "")}`;
   if (/^[A-Z]{6}$/.test(symbol)) return `FX:${symbol}`;
+  if (/^[A-Z0-9.-]{1,20}$/.test(symbol)) return `IDX:${symbol}`;
   return symbol;
 }
 
