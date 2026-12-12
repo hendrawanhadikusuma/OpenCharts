@@ -18,7 +18,7 @@ import { Button } from "../../components/ui/button.tsx";
 import { TradeJournalPanel } from "../../components/TradingDialogs.tsx";
 import {
   TradingViewEconomicCalendar,
-  isTradingViewAllowed,
+  isTradingViewEmbedEnabled,
 } from "../../components/TradingViewWidgets.tsx";
 import { toast } from "../../services/toast.ts";
 import { formatCurrency, formatNumber, formatDate, cn, pnlClass } from "../../lib/utils.ts";
@@ -440,7 +440,7 @@ function TradeHistoryTable({ accountId }: { accountId: string | null }) {
 // ── Economic Calendar ────────────────────────────────────────
 function EconomicCalendar() {
   // Hyperliquid mode never loads third-party TradingView scripts (see TradingViewWidgets.tsx).
-  const tvAllowed = isTradingViewAllowed();
+  const tvAllowed = isTradingViewEmbedEnabled();
   const [tvPref, setUseTvCalendar] = useState(
     () => safeStorage.getItem("tvEconCalendar") !== "false",
   );

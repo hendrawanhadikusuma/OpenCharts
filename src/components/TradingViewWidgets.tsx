@@ -21,6 +21,11 @@ export function isTradingViewAllowed(): boolean {
   return !isHyperliquidMode();
 }
 
+/** Build-time CSP flag. Prevents blocked embed scripts from being injected. */
+export function isTradingViewEmbedEnabled(): boolean {
+  return isTradingViewAllowed() && import.meta.env.VITE_CSP_ALLOW_TRADINGVIEW === "1";
+}
+
 // TradingView's async embed scripts restructure the DOM (e.g. create iframes,
 // move nodes) after we append them.  When deps change or the component unmounts
 // our cleanup tries container.innerHTML = "" which internally calls removeChild
@@ -151,7 +156,7 @@ export const TradingViewTickerTape = memo(function TradingViewTickerTape({
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!isTradingViewAllowed() || !containerRef.current) return;
+    if (!isTradingViewEmbedEnabled() || !containerRef.current) return;
     const container = containerRef.current;
     safeClear(container);
 
@@ -204,7 +209,7 @@ export const TradingViewTechnicalAnalysis = memo(function TradingViewTechnicalAn
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!isTradingViewAllowed() || !containerRef.current) return;
+    if (!isTradingViewEmbedEnabled() || !containerRef.current) return;
     const container = containerRef.current;
     safeClear(container);
 
@@ -267,7 +272,7 @@ export const TradingViewEconomicCalendar = memo(function TradingViewEconomicCale
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!isTradingViewAllowed() || !containerRef.current) return;
+    if (!isTradingViewEmbedEnabled() || !containerRef.current) return;
     const container = containerRef.current;
     safeClear(container);
 
@@ -330,7 +335,7 @@ export const TradingViewMiniChart = memo(function TradingViewMiniChart({
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!isTradingViewAllowed() || !containerRef.current) return;
+    if (!isTradingViewEmbedEnabled() || !containerRef.current) return;
     const container = containerRef.current;
     safeClear(container);
 
