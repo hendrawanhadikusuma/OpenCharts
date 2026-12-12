@@ -22,12 +22,13 @@ import {
 } from "../../components/TradingViewWidgets.tsx";
 import { toast } from "../../services/toast.ts";
 import { formatCurrency, formatNumber, formatDate, cn, pnlClass } from "../../lib/utils.ts";
-import { MOCK_EVENTS, MOCK_NEWS } from "./constants.ts";
+import { MOCK_EVENTS } from "./constants.ts";
 import { PositionsTable } from "./PositionsTable.tsx";
 import { OrdersTable } from "./OrdersTable.tsx";
 import { computeLivePnl, computeLivePrice } from "../../lib/livePnl.ts";
 import { safeStorage } from "../../lib/safe-storage.ts";
 import { isHyperliquidMode } from "../../hyperliquid/ui/mode.ts";
+import { NewsFeed as MarketNewsFeed } from "../../components/TradingPowerFeatures.tsx";
 
 type TradingActionError = {
   error?: { message?: string };
@@ -43,7 +44,6 @@ function getErrorMessage(error: unknown): string {
   const actionError = error as TradingActionError;
   return actionError.error?.message || actionError.message || "Request failed";
 }
-
 export interface BottomPanelProps {
   tab: "positions" | "orders" | "history" | "journal" | "calendar" | "news";
   onTabChange: (t: "positions" | "orders" | "history" | "journal" | "calendar" | "news") => void;
@@ -311,12 +311,11 @@ export function BottomPanel({
           />
         )}
         {tab === "calendar" && <EconomicCalendar />}
-        {tab === "news" && <NewsFeed />}
+        {tab === "news" && <MarketNewsFeed scope="macro" compact />}
       </div>
     </div>
   );
 }
-
 // ── Trade History Table ──────────────────────────────────────
 function TradeHistoryTable({ accountId }: { accountId: string | null }) {
   const [page, setPage] = useState(1);
@@ -542,37 +541,6 @@ function EconomicCalendar() {
           </tbody>
         </table>
       )}
-    </div>
-  );
-}
-
-// ── News Feed ────────────────────────────────────────────────
-function NewsFeed() {
-  const impactStyle = {
-    bullish: "text-buy",
-    bearish: "text-sell",
-    neutral: "text-muted-foreground",
-  };
-
-  return (
-    <div className="divide-y divide-border/30">
-      <div className="px-3 py-1.5 bg-secondary/40 text-[10px] text-muted-foreground flex items-center gap-1.5">
-        <span className="font-medium uppercase tracking-wide">Sample data</span>
-        <span>— OpenCharts ships no news feed; connect a provider to make this live.</span>
-      </div>
-      {MOCK_NEWS.map((item, i) => (
-        <div key={i} className="px-3 py-2 hover:bg-secondary/30 cursor-pointer">
-          <div className="flex items-center gap-2 text-[10px] text-muted-foreground mb-0.5">
-            <span>{item.time}</span>
-            <span className="text-muted-foreground">|</span>
-            <span>{item.source}</span>
-            <span className={cn("font-semibold", impactStyle[item.impact])}>
-              {item.impact.toUpperCase()}
-            </span>
-          </div>
-          <p className="text-xs leading-snug">{item.title}</p>
-        </div>
-      ))}
     </div>
   );
 }

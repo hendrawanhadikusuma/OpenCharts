@@ -6,6 +6,8 @@
 const YAHOO_CHART = "https://query1.finance.yahoo.com/v8/finance/chart";
 const YAHOO_SUMMARY = "https://query1.finance.yahoo.com/v10/finance/quoteSummary";
 const TV_DESCRIPTION = "https://www.tradingview.com/api/v1/symbol-ast-description/";
+const TV_NEWS = "https://news-mediator.tradingview.com/public/view/v1/symbol";
+const MACRO_NEWS_SYMBOLS = ["IDX:COMPOSITE", "TVC:DXY", "TVC:US10Y", "NYMEX:CL1!"];
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
   "access-control-allow-origin": "*",
@@ -139,6 +141,58 @@ async function tradingViewDescription(symbol) {
   const payload = await response.json();
   const text = Array.isArray(payload?.children) ? payload.children.filter((item) => typeof item === "string").join(" ") : "";
   return text || null;
+}
+
+function safeTradingViewSymbol(symbol) {
+  return /^[A-Z0-9_.:!/-]{1,40}$/i.test(symbol);
+}
+
+function toTradingViewSymbol(symbol) {
+  if (symbol.includes(":")) return symbol;
+  if (/^[A-Z]{3}_[A-Z]{3}$/.test(symbol)) return `FX_IDC:${symbol.replace("_", "")}`;
+  return `IDX:${symbol}`;
+}
+
+function mapNewsItem(item) {
+  if (!item || typeof item.title !== "string" || typeof item.id !== "string") return null;
+  const published = Number(item.published);
+  if (!Number.isFinite(published) || published <= 0) return null;
+  return {
+    id: item.id,
+    title: item.title,
+    published,
+    source: typeof item.provider?.name === "string" ? item.provider.name : "TradingView",
+    storyUrl: typeof item.storyPath === "string"
+      ? item.storyPath.startsWith("http") ? item.storyPath : `https://www.tradingview.com${item.storyPath}`
+      : null,
+    paywall: item.paywall === true,
+    symbols: Array.isArray(item.relatedSymbols)
+      ? item.relatedSymbols.map((entry) => entry?.symbol).filter((value) => typeof value === "string")
+      : [],
+  };
+}
+
+async function tradingViewNews(symbol) {
+  const url = new URL(TV_NEWS);
+  url.searchParams.append("filter", "lang:en");
+  url.searchParams.append("filter", `symbol:${symbol}`);
+  url.searchParams.set("client", "web");
+  url.searchParams.set("streaming", "true");
+  url.searchParams.set("user_prostatus", "non_pro");
+  const response = await cachedFetch(new Request(url), 300);
+  if (!response.ok) throw new Error(`TradingView news returned ${response.status}`);
+  const payload = await response.json();
+  return (Array.isArray(payload?.items) ? payload.items : []).map(mapNewsItem).filter(Boolean);
+}
+
+async function collectNews(symbols) {
+  const results = await Promise.allSettled(symbols.map((symbol) => tradingViewNews(symbol)));
+  const byId = new Map();
+  for (const result of results) {
+    if (result.status !== "fulfilled") continue;
+    for (const item of result.value) byId.set(item.id, item);
+  }
+  return [...byId.values()].sort((a, b) => b.published - a.published).slice(0, 50);
 }
 
 function rawValue(value) {
@@ -379,6 +433,23 @@ async function handle(request, env) {
       }
     }
     return json({ quotes });
+  }
+
+  if (url.pathname === "/api/news") {
+    const scope = url.searchParams.get("scope") || "symbol";
+    const requestedSymbol = (url.searchParams.get("symbol") || "").trim().toUpperCase();
+    const tradingViewSymbol = requestedSymbol ? toTradingViewSymbol(requestedSymbol) : "";
+    const symbols = scope === "macro"
+      ? MACRO_NEWS_SYMBOLS
+      : tradingViewSymbol && safeTradingViewSymbol(tradingViewSymbol)
+        ? [tradingViewSymbol]
+        : [];
+    if (symbols.length === 0) return json({ error: "A valid symbol is required" }, { status: 400 });
+    try {
+      return json({ news: await collectNews(symbols) }, { headers: { "cache-control": "public, max-age=300" } });
+    } catch (error) {
+      return json({ error: String(error) }, { status: 502 });
+    }
   }
 
   const descriptionMatch = url.pathname.match(/^\/api\/tradingview\/profile\/([^/]+)$/);
