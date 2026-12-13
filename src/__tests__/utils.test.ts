@@ -1,5 +1,22 @@
 import { describe, it, expect } from "vitest";
 import { cn, formatCurrency, formatNumber, pnlClass } from "@/lib/utils";
+import { getMarketTickSize, getPriceFormat } from "@/pages/trading/utils";
+
+describe("market price format", () => {
+  const idx = { category: "IDX", tickSize: 0.01 };
+
+  it("follows IDX price bands", () => {
+    expect(getMarketTickSize(idx, "BBCA", 199)).toBe(1);
+    expect(getMarketTickSize(idx, "BBCA", 250)).toBe(2);
+    expect(getMarketTickSize(idx, "BBCA", 1500)).toBe(5);
+    expect(getMarketTickSize(idx, "BBCA", 3000)).toBe(10);
+    expect(getMarketTickSize(idx, "BBCA", 6000)).toBe(25);
+  });
+
+  it("returns matching chart precision", () => {
+    expect(getPriceFormat(idx, "BBCA", 1500)).toEqual({ precision: 0, minMove: 5 });
+  });
+});
 
 describe("cn (class name merge)", () => {
   it("merges class names", () => {

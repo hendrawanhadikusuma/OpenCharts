@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { MagnetMode } from "../pages/trading/constants.ts";
 import { useAuthStore } from "../services/store.tsx";
+import { api } from "../services/api.ts";
 import {
   readTraderPrefs as readScopedTraderPrefs,
   writeTraderPrefs as writeScopedTraderPrefs,
@@ -238,6 +239,7 @@ export function updateChartPreferences(patch: Partial<ChartPreferences>): Trader
 
   const userId = useAuthStore.getState().user?.id;
   writeScopedTraderPrefs(next, userId);
+  void api.savePreferences(next);
   dispatchChartPrefsUpdated();
   return next;
 }
@@ -254,6 +256,13 @@ export function useChartPreferences(): ChartPreferences {
     const refresh = () => setPrefs(getChartPreferencesFromStorage());
     window.addEventListener("storage", refresh);
     window.addEventListener(CHART_PREFS_UPDATED_EVENT, refresh);
+    void api.getPreferences().then((remote) => {
+      if (!remote) return;
+      const local = readTraderPrefs();
+      const merged = { ...remote, ...local };
+      writeScopedTraderPrefs(merged, userId);
+      setPrefs(getChartPreferencesFromStorage());
+    }).catch(() => {});
     return () => {
       window.removeEventListener("storage", refresh);
       window.removeEventListener(CHART_PREFS_UPDATED_EVENT, refresh);

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { safeStorage } from "@/lib/safe-storage";
 import { uid } from "@/lib/uid";
 import { publish, subscribeChannel, __resetBus } from "@/services/demo/bus";
+import { readWorkspace, writeWorkspace } from "@/services/workspace-preferences";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -45,6 +46,13 @@ describe("safeStorage", () => {
     const circular: Record<string, unknown> = {};
     circular.self = circular;
     expect(safeStorage.setJSON("oc_circular", circular)).toBe(false);
+  });
+});
+
+describe("workspace preferences", () => {
+  it("round-trips JSON preferences across reloads", () => {
+    writeWorkspace("test", { symbol: "AALI", timeframe: "1d" });
+    expect(readWorkspace("test", null)).toEqual({ symbol: "AALI", timeframe: "1d" });
   });
 });
 

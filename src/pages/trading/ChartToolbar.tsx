@@ -164,7 +164,7 @@ export function ChartToolbar({
   // by contractSize which produced a meaningless quote-currency-per-lot number
   // (e.g. 9 pips on GBPJPY rendered as "900").
   const spread = tick
-    ? ((tick.ask - tick.bid) * 10 ** getPipDigits(symbolInfo, selectedSymbol)).toFixed(1)
+    ? ((tick.ask - tick.bid) * 10 ** getPipDigits(symbolInfo, selectedSymbol, tick.ask)).toFixed(1)
     : "--";
 
   return (

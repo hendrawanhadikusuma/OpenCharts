@@ -1,9 +1,10 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { MobileAccountBar, MobileTradingPanel } from "../components/MobileTradingPanel.tsx";
 import { NewsFeed as MarketNewsFeed } from "../components/TradingPowerFeatures.tsx";
 import { TradingViewTechnicalAnalysis } from "../components/TradingViewWidgets.tsx";
 import { createIndicatorInstance, type IndicatorInstance } from "../lib/indicators.ts";
 import { safeStorage } from "../lib/safe-storage.ts";
+import { readWorkspace, readWorkspaceRemote, writeWorkspace } from "../services/workspace-preferences.ts";
 import type { PlaceOrderInput } from "../services/schemas.ts";
 import { updateChartPreferences } from "../hooks/useChartPreferences.ts";
 import { useTradingStore } from "../services/store.tsx";
@@ -98,12 +99,45 @@ export function TradingPage() {
   const [showIndicatorMenu, setShowIndicatorMenu] = useState(false);
   const [bottomTab, setBottomTab] = useState<
     "positions" | "orders" | "history" | "journal" | "calendar" | "news"
-  >("positions");
+  >(readWorkspace<"positions" | "orders" | "history" | "journal" | "calendar" | "news">("bottom-tab", "positions"));
   const [rightPanel, setRightPanel] = useState<
     "order" | "dom" | "watchlist" | "news" | "tv-analysis" | "insights"
-  >("order");
-  const [showRightPanel, setShowRightPanel] = useState(true);
+  >(readWorkspace<"order" | "dom" | "watchlist" | "news" | "tv-analysis" | "insights">("right-panel", "order"));
+  const [showRightPanel, setShowRightPanel] = useState(() => readWorkspace("show-right-panel", true));
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
+  const [workspaceUiHydrated, setWorkspaceUiHydrated] = useState(() =>
+    Boolean(
+      safeStorage.getItem("opencharts:workspace:bottom-tab") &&
+        safeStorage.getItem("opencharts:workspace:right-panel") &&
+        safeStorage.getItem("opencharts:workspace:show-right-panel"),
+    ),
+  );
+
+  useEffect(() => {
+    if (workspaceUiHydrated) return;
+    void Promise.all([
+      readWorkspaceRemote<"positions" | "orders" | "history" | "journal" | "calendar" | "news">("bottom-tab"),
+      readWorkspaceRemote<"order" | "dom" | "watchlist" | "news" | "tv-analysis" | "insights">("right-panel"),
+      readWorkspaceRemote<boolean>("show-right-panel"),
+    ]).then(([remoteTab, remotePanel, remoteVisible]) => {
+      if (!safeStorage.getItem("opencharts:workspace:bottom-tab") && remoteTab) setBottomTab(remoteTab);
+      if (!safeStorage.getItem("opencharts:workspace:right-panel") && remotePanel) setRightPanel(remotePanel);
+      if (!safeStorage.getItem("opencharts:workspace:show-right-panel") && remoteVisible != null) setShowRightPanel(remoteVisible);
+      setWorkspaceUiHydrated(true);
+    });
+  }, [workspaceUiHydrated]);
+  useEffect(() => {
+    if (!workspaceUiHydrated) return;
+    writeWorkspace("bottom-tab", bottomTab);
+  }, [bottomTab, workspaceUiHydrated]);
+  useEffect(() => {
+    if (!workspaceUiHydrated) return;
+    writeWorkspace("right-panel", rightPanel);
+  }, [rightPanel, workspaceUiHydrated]);
+  useEffect(() => {
+    if (!workspaceUiHydrated) return;
+    writeWorkspace("show-right-panel", showRightPanel);
+  }, [showRightPanel, workspaceUiHydrated]);
 
   // ── Vertical resize: chart vs bottom panel ──
   const [bottomPanelHeight, setBottomPanelHeight] = useState(() => {

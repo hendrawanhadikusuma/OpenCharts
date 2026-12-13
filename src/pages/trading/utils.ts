@@ -7,8 +7,11 @@ import type { Timeframe } from "./constants.ts";
 export function getPipDigits(
   symbolInfo?: { tickSize?: number | string; category?: string },
   symbolName?: string,
+  currentPrice?: number,
 ): number {
-  if (symbolInfo?.category?.toUpperCase() === "IDX") return 2;
+  if (symbolInfo?.category?.toUpperCase() === "IDX") {
+    return decimalPlaces(getMarketTickSize(symbolInfo, symbolName, currentPrice));
+  }
   const symbolDecimals = _symbolNameDecimals(symbolName);
   if (symbolInfo?.tickSize) {
     const s = String(symbolInfo.tickSize);
@@ -34,6 +37,38 @@ function _symbolNameDecimals(symbolName?: string): number {
 /** Get the minMove for lightweight-charts priceFormat from pip digits */
 export function getMinMove(pipDigits: number): number {
   return Number((1 / Math.pow(10, pipDigits)).toFixed(pipDigits + 1));
+}
+
+/** IDX uses price-band tick sizes. Other markets keep the adapter tick size. */
+export function getMarketTickSize(
+  symbolInfo?: { tickSize?: number | string; category?: string },
+  symbolName?: string,
+  currentPrice?: number,
+): number {
+  if (symbolInfo?.category?.toUpperCase() === "IDX" && Number.isFinite(currentPrice)) {
+    if ((currentPrice as number) < 200) return 1;
+    if ((currentPrice as number) < 500) return 2;
+    if ((currentPrice as number) < 2_000) return 5;
+    if ((currentPrice as number) < 5_000) return 10;
+    return 25;
+  }
+  const tickSize = Number(symbolInfo?.tickSize);
+  if (Number.isFinite(tickSize) && tickSize > 0) return tickSize;
+  return getMinMove(getPipDigits(undefined, symbolName));
+}
+
+function decimalPlaces(value: number): number {
+  if (value >= 1) return 0;
+  return Math.min(10, Math.max(0, Math.ceil(-Math.log10(value))));
+}
+
+export function getPriceFormat(
+  symbolInfo?: { tickSize?: number | string; category?: string },
+  symbolName?: string,
+  currentPrice?: number,
+): { precision: number; minMove: number } {
+  const minMove = getMarketTickSize(symbolInfo, symbolName, currentPrice);
+  return { precision: decimalPlaces(minMove), minMove };
 }
 
 /** Parse timestamp to unix seconds */

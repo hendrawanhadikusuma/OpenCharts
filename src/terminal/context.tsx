@@ -19,6 +19,7 @@ import {
 } from "../hooks/useChartPreferences.ts";
 import { useTradeSound } from "../hooks/useTradeSound.ts";
 import { safeStorage } from "../lib/safe-storage.ts";
+import { readWorkspace, readWorkspaceRemote, writeWorkspace } from "../services/workspace-preferences.ts";
 import {
   createIndicatorInstance,
   type IndicatorInstance,
@@ -134,7 +135,30 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
 
   // ── Chart configuration
   const chartPrefs = useChartPreferences();
-  const [activeIndicators, setActiveIndicators] = useState<IndicatorInstance[]>([]);
+  const [activeIndicators, setActiveIndicators] = useState<IndicatorInstance[]>(() =>
+    readWorkspace<IndicatorInstance[]>("indicators", []),
+  );
+  const [indicatorsHydrated, setIndicatorsHydrated] = useState(() =>
+    Boolean(safeStorage.getItem("opencharts:workspace:indicators")),
+  );
+  useEffect(() => {
+    if (indicatorsHydrated) return;
+    void readWorkspaceRemote<IndicatorInstance[]>("indicators").then((remote) => {
+      if (remote) setActiveIndicators(remote);
+      setIndicatorsHydrated(true);
+    });
+  }, [indicatorsHydrated]);
+  useEffect(() => {
+    if (!indicatorsHydrated) return;
+    writeWorkspace("indicators", activeIndicators);
+  }, [activeIndicators, indicatorsHydrated]);
+
+  useEffect(() => {
+    if (safeStorage.getItem("opencharts:workspace:selected-symbol")) return;
+    void readWorkspaceRemote<string>("selected-symbol").then((remote) => {
+      if (remote) setSelectedSymbol(remote);
+    });
+  }, [setSelectedSymbol]);
   const addIndicator = useCallback((type: IndicatorType) => {
     setActiveIndicators((prev) => [
       ...prev,
@@ -454,8 +478,8 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
   const tick = ticks[selectedSymbol];
   const symbolInfo = symbols.find((s) => s.name === selectedSymbol) as Symbol | undefined;
   const pipDigits = useMemo(
-    () => getPipDigits(symbolInfo, selectedSymbol),
-    [symbolInfo, selectedSymbol],
+    () => getPipDigits(symbolInfo, selectedSymbol, tick?.ask ?? candles.at(-1)?.close),
+    [symbolInfo, selectedSymbol, tick?.ask, candles],
   );
   const isDark =
     typeof document === "undefined"

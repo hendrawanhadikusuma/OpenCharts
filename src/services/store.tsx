@@ -3,6 +3,7 @@ import { api } from "./api.ts";
 import { wsClient } from "./ws.ts";
 import type { Account, Order, Position, Symbol, User } from "./schemas.ts";
 import { safeStorage } from "../lib/safe-storage.ts";
+import { readWorkspace, writeWorkspace } from "./workspace-preferences.ts";
 import { isHyperliquidMode } from "../hyperliquid/ui/mode.ts";
 
 type LoginMfaResponse = {
@@ -334,7 +335,7 @@ export const useTradingStore = create<TradingState>((set, get) => ({
   positions: [],
   orders: [],
   symbols: [],
-  selectedSymbol: "BTCUSD",
+  selectedSymbol: readWorkspace("selected-symbol", "BTCUSD"),
   ticks: {},
   liveTicks: {},
   liveCandleUpdates: {},
@@ -484,6 +485,7 @@ export const useTradingStore = create<TradingState>((set, get) => ({
   },
 
   setSelectedSymbol: (symbol) => {
+    writeWorkspace("selected-symbol", symbol);
     if (import.meta.env.VITE_ADAPTER === "yahoo-idx" || import.meta.env.VITE_ADAPTER === "oanda" || import.meta.env.VITE_ADAPTER === "hybrid") wsClient.setSymbolInterest([symbol]);
     set((state) =>
       state.selectedSymbol === symbol

@@ -71,7 +71,7 @@ import { useSlTpDrag } from "./useSlTpDrag.ts";
 import {
   formatCountdown,
   getCandleBucketTime,
-  getMinMove,
+  getPriceFormat,
   toUnixMs,
   toUnixSeconds,
 } from "./utils.ts";
@@ -1432,7 +1432,7 @@ export function ChartPanel({
   useEffect(() => {
     if (!containerRef.current) return;
 
-    const minMove = getMinMove(pipDigits);
+    const priceFormat = getPriceFormat(symbolInfo, selectedSymbol);
 
     const chart = createChart(containerRef.current, {
       layout: {
@@ -1515,8 +1515,8 @@ export function ChartPanel({
       wickDownColor: colors.down,
       priceFormat: {
         type: "price",
-        precision: pipDigits,
-        minMove,
+        precision: priceFormat.precision,
+        minMove: priceFormat.minMove,
       },
       // Hide the candle's own last-value label and default close price-line.
       // Candle close is the mid price ((bid+ask)/2) — with a 1-pip spread that
@@ -1671,11 +1671,17 @@ export function ChartPanel({
     colors.up,
     colors.down,
     selectedSymbol,
+    symbolInfo,
   ]); // Re-create on theme / precision / symbol change — NOT timeframe (the
   // chart persists across TF switches so drawings never blink out; the
   // TF-change effect below updates the live state in place, TradingView-style).
 
   // Update watermark text when symbol changes (visibility comes from settings)
+  useEffect(() => {
+    const format = getPriceFormat(symbolInfo, selectedSymbol, tick?.ask ?? candles.at(-1)?.close);
+    candleSeriesRef.current?.applyOptions({ priceFormat: format });
+  }, [symbolInfo, selectedSymbol, tick?.ask, candles, chartEpoch]);
+
   useEffect(() => {
     chartRef.current?.applyOptions({
       watermark: {

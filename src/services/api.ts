@@ -80,6 +80,8 @@ async function writeJSON(key: string, value: unknown): Promise<void> {
   }
 }
 
+const PREFERENCES_KEY = "opencharts:account-preferences";
+
 const DRAW_KEY = (symbol: string) => `oc_drawings_${symbol}`;
 const JOURNAL_KEY = "oc_journal_entries";
 
@@ -268,8 +270,14 @@ export const api = {
 
   // ── Chart persistence ──
   chartDrawings,
-  getPreferences: (): Promise<Record<string, string> | null> => Promise.resolve(null),
-  savePreferences: (_prefs: Record<string, string>) => Promise.resolve({ success: true }),
+  getPreferences: async (): Promise<Record<string, string> | null> => {
+    const prefs = await readJSON<Record<string, string> | null>(PREFERENCES_KEY, null);
+    return prefs && typeof prefs === "object" ? prefs : null;
+  },
+  savePreferences: async (prefs: Record<string, string>) => {
+    await writeJSON(PREFERENCES_KEY, prefs);
+    return { success: true };
+  },
 
   // ── Trade journal ──
   getJournalEntries: async (
