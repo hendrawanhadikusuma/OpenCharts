@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { formatNumber } from "../../lib/utils.ts";
+import { calendarReturn } from "./utils.ts";
 import { safeStorage } from "../../lib/safe-storage.ts";
 import type { Candle, Symbol } from "../../services/schemas.ts";
 import { getFundamentals, getSymbolDescription, type FundamentalsData } from "../../services/fundamentals.ts";
@@ -139,18 +140,6 @@ export function SymbolInsightsPanel({
   const latest = candles[candles.length - 1];
   const metrics = useMemo(() => {
     const close = latest?.close ?? null;
-    const previous = candles[candles.length - 2]?.close ?? null;
-    const at = (bars: number) => candles.length > bars ? candles[candles.length - 1 - bars]?.close ?? null : null;
-    const returns = (bars: number) => {
-      const start = at(bars);
-      return start && close ? ((close - start) / start) * 100 : null;
-    };
-    const periodReturn = (bars: number) => {
-      const start = at(bars);
-      return start && close ? ((close - start) / start) * 100 : null;
-    };
-    const yearStart = Date.UTC(new Date().getUTCFullYear(), 0, 1) / 1000;
-    const ytdStart = candles.find((candle) => candle.time >= yearStart)?.close;
     const range = (bars: number) => {
       const slice = candles.slice(Math.max(0, candles.length - bars));
       return { low: slice.length ? Math.min(...slice.map((candle) => candle.low)) : null, high: slice.length ? Math.max(...slice.map((candle) => candle.high)) : null };
@@ -171,8 +160,14 @@ export function SymbolInsightsPanel({
     });
     return {
       close,
-      change: previous && close ? ((close - previous) / previous) * 100 : null,
-      returns: { day: returns(1), week: periodReturn(5), month: periodReturn(21), quarter: periodReturn(63), halfYear: periodReturn(126), year: periodReturn(252), ytd: ytdStart && close ? ((close - ytdStart) / ytdStart) * 100 : null },
+      returns: {
+        fiveDay: calendarReturn(candles, "5D"),
+        month: calendarReturn(candles, "1M"),
+        quarter: calendarReturn(candles, "3M"),
+        halfYear: calendarReturn(candles, "6M"),
+        year: calendarReturn(candles, "1Y"),
+        ytd: calendarReturn(candles, "YTD"),
+      },
       high: latest?.high ?? null,
       low: latest?.low ?? null,
       yearRange: range(252),
@@ -208,7 +203,7 @@ export function SymbolInsightsPanel({
         {enabled.bidAsk && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Bid & Ask</h4><div className="grid grid-cols-2 gap-1.5"><div className="rounded bg-emerald-500/15 p-2"><div className="text-[10px] text-muted-foreground">Bid</div><div className="font-mono text-sm text-emerald-300">{tick ? formatNumber(tick.bid, 2) : "—"}</div></div><div className="rounded bg-rose-500/15 p-2"><div className="text-[10px] text-muted-foreground">Ask</div><div className="font-mono text-sm text-rose-300">{tick ? formatNumber(tick.ask, 2) : "—"}</div></div></div></section>}
         {enabled.volume && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Volume</h4><div className="mb-1 flex items-center justify-between text-[10px] text-muted-foreground"><span>Latest {formatNumber(metrics.volume, 0)}</span><span>Avg 30 {formatNumber(metrics.averageVolume, 0)}</span></div><div className="flex h-10 items-end gap-0.5">{candles.slice(-30).map((candle, index) => <span key={`${candle.time}-${index}`} className="flex-1 rounded-t bg-sky-400/70" style={{ height: `${Math.max(4, ((candle.volume ?? 0) / Math.max(metrics.averageVolume, 1)) * 50)}%` }} />)}</div></section>}
         {enabled.ranges && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Price ranges</h4><div className="space-y-3"><RangeBar low={metrics.low} current={metrics.close} high={metrics.high} label="Day's range" /><RangeBar low={metrics.yearRange.low} current={metrics.close} high={metrics.yearRange.high} label="52wk range" /></div></section>}
-        {enabled.performance && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Performance</h4><PerformanceGrid values={[["1W", metrics.returns.week], ["1M", metrics.returns.month], ["3M", metrics.returns.quarter], ["6M", metrics.returns.halfYear], ["YTD", metrics.returns.ytd], ["1Y", metrics.returns.year]]} /></section>}
+        {enabled.performance && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Performance</h4><PerformanceGrid values={[["5D", metrics.returns.fiveDay], ["1M", metrics.returns.month], ["3M", metrics.returns.quarter], ["6M", metrics.returns.halfYear], ["YTD", metrics.returns.ytd], ["1Y", metrics.returns.year]]} /></section>}
         {enabled.seasonals && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Seasonals</h4><div className="grid grid-cols-6 gap-1">{metrics.seasonal.map(([month, value]) => <div key={month} className={`rounded px-1 py-1 text-center text-[10px] ${value == null ? "bg-secondary text-muted-foreground" : value >= 0 ? "bg-emerald-500/20 text-emerald-300" : "bg-rose-500/20 text-rose-300"}`}><div>{new Date(Date.UTC(2024, month, 1)).toLocaleString("en", { month: "short" })}</div><div>{pct(value)}</div></div>)}</div></section>}
         {enabled.technicals && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Technicals</h4>{technicalLoading ? <div className="text-[10px] text-muted-foreground">Loading rating…</div> : <TechnicalRatingGauge rating={technicalRating} />}</section>}
         {enabled.notes && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Notes</h4><textarea value={notes} onChange={(event) => saveNotes(event.target.value)} placeholder="Write a note for this symbol…" className="min-h-20 w-full resize-y rounded border border-border bg-background px-2 py-1.5 text-xs text-foreground" /></section>}

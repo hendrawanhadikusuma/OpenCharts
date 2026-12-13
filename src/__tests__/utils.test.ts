@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { cn, formatCurrency, formatNumber, pnlClass } from "@/lib/utils";
-import { getMarketTickSize, getPriceFormat } from "@/pages/trading/utils";
+import { calendarReturn, getMarketTickSize, getPriceFormat } from "@/pages/trading/utils";
 
 describe("market price format", () => {
   const idx = { category: "IDX", tickSize: 0.01 };
@@ -15,6 +15,17 @@ describe("market price format", () => {
 
   it("returns matching chart precision", () => {
     expect(getPriceFormat(idx, "BBCA", 1500)).toEqual({ precision: 0, minMove: 5 });
+  });
+});
+
+describe("calendar performance", () => {
+  it("uses the close before the calendar boundary", () => {
+    const candles = [
+      { time: Date.UTC(2025, 0, 2) / 1_000, close: 100 },
+      { time: Date.UTC(2025, 0, 31) / 1_000, close: 100 },
+      { time: Date.UTC(2025, 1, 3) / 1_000, close: 110 },
+    ];
+    expect(calendarReturn(candles, "1M")).toBeCloseTo(10);
   });
 });
 

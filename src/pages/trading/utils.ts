@@ -71,6 +71,41 @@ export function getPriceFormat(
   return { precision: decimalPlaces(minMove), minMove };
 }
 
+export type PerformancePeriod = "5D" | "1M" | "3M" | "6M" | "YTD" | "1Y";
+
+/** Return price change from the last close before a calendar period starts. */
+export function calendarReturn(
+  candles: Array<{ time: number; close: number }>,
+  period: PerformancePeriod,
+): number | null {
+  const latest = candles.at(-1);
+  if (!latest || !Number.isFinite(latest.close) || latest.close === 0) return null;
+  const end = new Date(latest.time * 1_000);
+  const start = new Date(end);
+  if (period === "YTD") {
+    start.setUTCMonth(0, 1);
+    start.setUTCHours(0, 0, 0, 0);
+  } else if (period === "5D") {
+    start.setUTCDate(start.getUTCDate() - 5);
+  } else {
+    const months = period === "1M" ? 1 : period === "3M" ? 3 : period === "6M" ? 6 : 12;
+    start.setUTCMonth(start.getUTCMonth() - months);
+  }
+  const startSeconds = start.getTime() / 1_000;
+  let baseline: number | null = null;
+  for (let index = candles.length - 1; index >= 0; index -= 1) {
+    const candle = candles[index];
+    if (!candle) continue;
+    if (candle.time <= startSeconds) {
+      baseline = candle.close;
+      break;
+    }
+  }
+  return baseline == null || !Number.isFinite(baseline) || baseline === 0
+    ? null
+    : ((latest.close - baseline) / baseline) * 100;
+}
+
 /** Parse timestamp to unix seconds */
 export function toUnixSeconds(ts: number | string | Date): number {
   if (typeof ts === "number") return ts > 1e12 ? Math.floor(ts / 1000) : ts;
