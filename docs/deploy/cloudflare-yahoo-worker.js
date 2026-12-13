@@ -192,7 +192,7 @@ function tvDate(value) {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
-function mapTradingViewFundamentals(overview, financials) {
+function mapTradingViewFundamentals(overview, financials, yahooEarnings) {
   const symbol = overview?.data?.symbol || {};
   const descriptions = financials?.descriptions || {};
   const balance = descriptions["Balance sheet"]?.data || {};
@@ -245,6 +245,7 @@ function mapTradingViewFundamentals(overview, financials) {
       revenueLastEstimate: tvNumber(earnings.revenuesLastEstimate),
       estimate: tvNumber(earnings.earningsEstimate),
       revenueEstimate: tvNumber(earnings.revenuesEstimate),
+      history: mapYahooEarningsHistory(yahooEarnings),
     },
     dividends: {
       currency: typeof dividends.currencyCode === "string" ? dividends.currencyCode.trim() : null,
@@ -282,6 +283,17 @@ function mapTradingViewFundamentals(overview, financials) {
       netIncome: tvNumber(income.netIncome),
     },
   };
+}
+
+function mapYahooEarningsHistory(result) {
+  const history = Array.isArray(result?.earningsHistory?.history) ? result.earningsHistory.history : [];
+  return history.slice(-8).map((item) => ({
+    period: typeof item.period === "string" ? item.period : "",
+    date: rawValue(item.quarter) ?? rawValue(item.endDate) ?? null,
+    actual: rawValue(item.epsActual) ?? null,
+    estimate: rawValue(item.epsEstimate) ?? null,
+    surprisePercent: rawValue(item.surprisePercent) ?? null,
+  })).filter((item) => item.period || item.actual != null || item.estimate != null);
 }
 
 function safeTradingViewSymbol(symbol) {
@@ -385,6 +397,7 @@ function mapFundamentals(result) {
       revenueLastEstimate: null,
       estimate: null,
       revenueEstimate: null,
+      history: mapYahooEarningsHistory(result),
     },
     dividends: {
       currency: rawValue(price.currency) ?? null,
@@ -653,7 +666,8 @@ async function handle(request, env) {
         tradingViewJson(`${TV_SYMBOL_PAGE}/${slug}/`, 21_600),
         tradingViewJson(`${TV_SYMBOL_PAGE}/${slug}/financials-overview/`, 21_600),
       ]);
-      return json({ fundamentals: mapTradingViewFundamentals(overview, financials) }, { headers: { "cache-control": "public, max-age=21600" } });
+      const yahooEarnings = await yahooSummary(symbol, ["earningsHistory", "earningsTrend"], 21_600).catch(() => null);
+      return json({ fundamentals: mapTradingViewFundamentals(overview, financials, yahooEarnings) }, { headers: { "cache-control": "public, max-age=21600" } });
     } catch (error) {
       return json({ error: String(error) }, { status: 502 });
     }

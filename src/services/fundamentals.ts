@@ -35,6 +35,13 @@ export interface FundamentalsData {
     revenueLastEstimate: number | null;
     estimate: number | null;
     revenueEstimate: number | null;
+    history: Array<{
+      period: string;
+      date: number | string | null;
+      actual: number | null;
+      estimate: number | null;
+      surprisePercent: number | null;
+    }>;
   };
   dividends: {
     currency: string | null;
