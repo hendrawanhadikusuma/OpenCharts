@@ -57,6 +57,21 @@ function PerformanceGrid({ values }: { values: Array<[string, number | null]> })
   return <div className="grid grid-cols-3 gap-1.5">{values.map(([label, value]) => <div key={label} className={`rounded px-2 py-1.5 text-center ${value == null ? "bg-secondary" : value >= 0 ? "bg-emerald-500/15 text-emerald-300" : "bg-rose-500/15 text-rose-300"}`}><div className="text-[10px] text-muted-foreground">{label}</div><div className="font-mono text-xs font-semibold">{pct(value)}</div></div>)}</div>;
 }
 
+type SeasonalYear = { year: number; values: Array<number | null> };
+
+function SeasonalLineChart({ years }: { years: SeasonalYear[] }) {
+  if (years.length === 0) return <div className="text-[10px] text-muted-foreground">Not enough history for seasonal comparison.</div>;
+  const colors = ["#38bdf8", "#f59e0b", "#a78bfa"];
+  const allValues = years.flatMap((year) => year.values).filter((value): value is number => value != null);
+  const min = Math.min(0, ...allValues);
+  const max = Math.max(0, ...allValues);
+  const span = max - min || 1;
+  const x = (month: number) => 18 + (month / 11) * 204;
+  const y = (value: number) => 92 - ((value - min) / span) * 68;
+  const monthLabels = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  return <div className="space-y-1.5"><svg viewBox="0 0 240 112" className="h-28 w-full" role="img" aria-label="Seasonal performance comparison for the last three years"><line x1="18" y1={y(0)} x2="222" y2={y(0)} stroke="currentColor" strokeOpacity=".2" />{years.map((series, seriesIndex) => { const points = series.values.map((value, month) => value == null ? null : `${x(month)},${y(value)}`).filter(Boolean).join(" "); return <g key={series.year}><polyline points={points} fill="none" stroke={colors[seriesIndex]} strokeWidth="2" vectorEffect="non-scaling-stroke" />{series.values.map((value, month) => value == null ? null : <circle key={`${series.year}-${month}`} cx={x(month)} cy={y(value)} r="2" fill={colors[seriesIndex]} />)}</g>; })}<g fill="currentColor" fillOpacity=".6" fontSize="7" textAnchor="middle">{monthLabels.map((month, index) => <text key={month} x={x(index)} y="106">{month}</text>)}</g></svg><div className="flex flex-wrap gap-x-3 gap-y-1 text-[9px] text-muted-foreground">{years.map((series, index) => <span key={series.year} className="flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: colors[index] }} />{series.year}</span>)}</div></div>;
+}
+
 function DonutChart({ payoutRatio }: { payoutRatio: number | null }) {
   if (payoutRatio == null) return <div className="text-[10px] text-muted-foreground">Payout ratio unavailable.</div>;
   const payout = Math.min(100, Math.max(0, payoutRatio * 100));
@@ -145,18 +160,19 @@ export function SymbolInsightsPanel({
       return { low: slice.length ? Math.min(...slice.map((candle) => candle.low)) : null, high: slice.length ? Math.max(...slice.map((candle) => candle.high)) : null };
     };
     const recentVolume = candles.slice(-30).map((candle) => candle.volume ?? 0);
-    const monthBuckets = new Map<number, number[]>();
-    for (let i = 1; i < candles.length; i += 1) {
-      const month = new Date(candles[i]!.time * 1000).getUTCMonth();
-      const previousClose = candles[i - 1]!.close;
-      if (!previousClose) continue;
-      const list = monthBuckets.get(month) ?? [];
-      list.push(((candles[i]!.close - previousClose) / previousClose) * 100);
-      monthBuckets.set(month, list);
+    const monthlyCloses = new Map<number, Map<number, number>>();
+    for (const candle of candles) {
+      const date = new Date(candle.time * 1_000);
+      const year = date.getUTCFullYear();
+      const month = date.getUTCMonth();
+      const months = monthlyCloses.get(year) ?? new Map<number, number>();
+      months.set(month, candle.close);
+      monthlyCloses.set(year, months);
     }
-    const seasonal = Array.from({ length: 12 }, (_, month) => {
-      const values = monthBuckets.get(month) ?? [];
-      return [month, values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null] as [number, number | null];
+    const seasonalYears: SeasonalYear[] = [...monthlyCloses.keys()].sort((a, b) => b - a).slice(0, 3).sort((a, b) => a - b).map((year) => {
+      const months = monthlyCloses.get(year)!;
+      const base = [...months.values()][0];
+      return { year, values: Array.from({ length: 12 }, (_, month) => { const close = months.get(month); return base && close != null ? ((close - base) / base) * 100 : null; }) };
     });
     return {
       close,
@@ -173,7 +189,7 @@ export function SymbolInsightsPanel({
       yearRange: range(252),
       volume: latest?.volume ?? 0,
       averageVolume: recentVolume.length ? recentVolume.reduce((sum, value) => sum + value, 0) / recentVolume.length : 0,
-      seasonal,
+      seasonalYears,
     };
   }, [candles, latest]);
 
@@ -204,7 +220,7 @@ export function SymbolInsightsPanel({
         {enabled.volume && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Volume</h4><div className="mb-1 flex items-center justify-between text-[10px] text-muted-foreground"><span>Latest {formatNumber(metrics.volume, 0)}</span><span>Avg 30 {formatNumber(metrics.averageVolume, 0)}</span></div><div className="flex h-10 items-end gap-0.5">{candles.slice(-30).map((candle, index) => <span key={`${candle.time}-${index}`} className="flex-1 rounded-t bg-sky-400/70" style={{ height: `${Math.max(4, ((candle.volume ?? 0) / Math.max(metrics.averageVolume, 1)) * 50)}%` }} />)}</div></section>}
         {enabled.ranges && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Price ranges</h4><div className="space-y-3"><RangeBar low={metrics.low} current={metrics.close} high={metrics.high} label="Day's range" /><RangeBar low={metrics.yearRange.low} current={metrics.close} high={metrics.yearRange.high} label="52wk range" /></div></section>}
         {enabled.performance && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Performance</h4><PerformanceGrid values={[["5D", metrics.returns.fiveDay], ["1M", metrics.returns.month], ["3M", metrics.returns.quarter], ["6M", metrics.returns.halfYear], ["YTD", metrics.returns.ytd], ["1Y", metrics.returns.year]]} /></section>}
-        {enabled.seasonals && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Seasonals</h4><div className="grid grid-cols-6 gap-1">{metrics.seasonal.map(([month, value]) => <div key={month} className={`rounded px-1 py-1 text-center text-[10px] ${value == null ? "bg-secondary text-muted-foreground" : value >= 0 ? "bg-emerald-500/20 text-emerald-300" : "bg-rose-500/20 text-rose-300"}`}><div>{new Date(Date.UTC(2024, month, 1)).toLocaleString("en", { month: "short" })}</div><div>{pct(value)}</div></div>)}</div></section>}
+        {enabled.seasonals && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Seasonals</h4><SeasonalLineChart years={metrics.seasonalYears} /></section>}
         {enabled.technicals && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Technicals</h4>{technicalLoading ? <div className="text-[10px] text-muted-foreground">Loading rating…</div> : <TechnicalRatingGauge rating={technicalRating} />}</section>}
         {enabled.notes && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Notes</h4><textarea value={notes} onChange={(event) => saveNotes(event.target.value)} placeholder="Write a note for this symbol…" className="min-h-20 w-full resize-y rounded border border-border bg-background px-2 py-1.5 text-xs text-foreground" /></section>}
         {enabled.stats && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Key stats</h4>{fundamentalsLoading ? <div className="text-[11px] text-muted-foreground">Loading fundamentals…</div> : fundamentals ? <><Metric label="Market cap" value={fundamentals.stats.marketCap == null ? "—" : formatNumber(fundamentals.stats.marketCap, 0)} /><Metric label="P/E (TTM)" value={fundamentals.stats.trailingPe == null ? "—" : fundamentals.stats.trailingPe.toFixed(2)} /><Metric label="EPS (TTM)" value={fundamentals.stats.eps == null ? "—" : formatNumber(fundamentals.stats.eps, 2)} /><Metric label="Dividend yield" value={fundamentals.stats.dividendYield == null ? "—" : `${(fundamentals.stats.dividendYield * 100).toFixed(2)}%`} /><Metric label="Beta" value={fundamentals.stats.beta == null ? "—" : fundamentals.stats.beta.toFixed(2)} /><Metric label="Revenue" value={fundamentals.stats.revenue == null ? "—" : formatNumber(fundamentals.stats.revenue, 0)} /><Metric label="Net income" value={fundamentals.stats.netIncome == null ? "—" : formatNumber(fundamentals.stats.netIncome, 0)} /><Metric label="Price / sales" value={fundamentals.stats.priceSales == null ? "—" : fundamentals.stats.priceSales.toFixed(2)} /></> : <div className="text-[11px] text-muted-foreground">Unavailable for this symbol.</div>}</section>}
