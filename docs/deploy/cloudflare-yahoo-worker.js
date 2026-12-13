@@ -12,7 +12,7 @@ const TV_NEWS = "https://news-mediator.tradingview.com/public/view/v1/symbol";
 const MACRO_NEWS_SYMBOLS = ["IDX:COMPOSITE", "TVC:DXY", "TVC:US10Y", "NYMEX:CL1!"];
 // Yahoo has no supported forex-instrument catalogue. Keep a small, explicit
 // universe so the public symbol search remains deterministic and cacheable.
-const YAHOO_FOREX_SYMBOLS = [
+const YAHOO_FOREX_BASE_SYMBOLS = [
   ["USD_IDR", "IDR=X", "US Dollar / Indonesian Rupiah", 0.01],
   ["USD_JPY", "JPY=X", "US Dollar / Japanese Yen", 0.001],
   ["USD_CNY", "CNY=X", "US Dollar / Chinese Yuan", 0.0001],
@@ -32,8 +32,29 @@ const YAHOO_FOREX_SYMBOLS = [
   ["EUR_JPY", "EURJPY=X", "Euro / Japanese Yen", 0.001],
   ["GBP_JPY", "GBPJPY=X", "British Pound / Japanese Yen", 0.001],
   ["AUD_JPY", "AUDJPY=X", "Australian Dollar / Japanese Yen", 0.001],
+  ["SGD_IDR", "SGDIDR=X", "Singapore Dollar / Indonesian Rupiah", 0.01],
+  ["EUR_IDR", "EURIDR=X", "Euro / Indonesian Rupiah", 0.01],
+  ["GBP_IDR", "GBPIDR=X", "British Pound / Indonesian Rupiah", 0.01],
+  ["AUD_IDR", "AUDIDR=X", "Australian Dollar / Indonesian Rupiah", 0.01],
+  ["JPY_IDR", "JPYIDR=X", "Japanese Yen / Indonesian Rupiah", 0.01],
+  ["CNY_IDR", "CNYIDR=X", "Chinese Yuan / Indonesian Rupiah", 0.01],
+  ["MYR_IDR", "MYRIDR=X", "Malaysian Ringgit / Indonesian Rupiah", 0.01],
+  ["THB_IDR", "THBIDR=X", "Thai Baht / Indonesian Rupiah", 0.01],
+];
+const YAHOO_FOREX_SYMBOLS = [
+  ...YAHOO_FOREX_BASE_SYMBOLS,
+  ...YAHOO_FOREX_BASE_SYMBOLS.map(([name, ticker, displayName, tickSize]) => {
+    const [base, quote] = name.split("_");
+    return [`${quote}_${base}`, ticker, displayName.split(" / ").reverse().join(" / "), tickSize];
+  }),
 ];
 const YAHOO_FOREX_BY_NAME = new Map(YAHOO_FOREX_SYMBOLS.map(([name, ticker]) => [name, ticker]));
+const YAHOO_FOREX_INVERSE_NAMES = new Set(
+  YAHOO_FOREX_BASE_SYMBOLS.map(([name]) => {
+    const [base, quote] = name.split("_");
+    return `${quote}_${base}`;
+  }),
+);
 const technicalCache = new Map();
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
@@ -52,7 +73,12 @@ function yahooSymbol(symbol) {
   const normalized = symbol.trim().toUpperCase();
   if (YAHOO_FOREX_BY_NAME.has(normalized)) return YAHOO_FOREX_BY_NAME.get(normalized);
   if (normalized.endsWith("=X")) return normalized;
+  if (/^[A-Z]{3}_[A-Z]{3}$/.test(normalized)) return normalized.replace("_", "") + "=X";
   return normalized.endsWith(".JK") ? normalized : `${normalized}.JK`;
+}
+
+function isInverseForex(symbol) {
+  return YAHOO_FOREX_INVERSE_NAMES.has(symbol.trim().toUpperCase());
 }
 
 function safeSymbol(symbol) {
@@ -139,6 +165,17 @@ function aggregateFourHour(candles) {
     current.volume += candle.volume;
   }
   return [...grouped.values()].sort((a, b) => a.time - b.time);
+}
+
+function invertCandles(candles) {
+  return candles.map((candle) => ({
+    time: candle.time,
+    open: 1 / candle.open,
+    high: 1 / candle.low,
+    low: 1 / candle.high,
+    close: 1 / candle.close,
+    volume: candle.volume,
+  }));
 }
 
 function yahooInterval(timeframe) {
@@ -644,7 +681,8 @@ async function handle(request, env) {
       const payload = await yahooJson(symbol, params, 300);
       const sourceLimit = timeframe === "4h" ? Number(url.searchParams.get("limit") || 500) * 4 : Number(url.searchParams.get("limit") || 500);
       const parsed = parseCandles(payload, sourceLimit);
-      const candles = timeframe === "4h" ? aggregateFourHour(parsed).slice(-2_000) : parsed;
+      const aggregated = timeframe === "4h" ? aggregateFourHour(parsed).slice(-2_000) : parsed;
+      const candles = isInverseForex(symbol) ? invertCandles(aggregated) : aggregated;
       return json({ candles: candles.slice(-Math.min(Math.max(Number(url.searchParams.get("limit") || 500), 1), 2_000)) });
     } catch (error) {
       return json({ error: String(error) }, { status: 502 });
@@ -664,7 +702,11 @@ async function handle(request, env) {
         const meta = payload?.chart?.result?.[0]?.meta;
         const price = meta?.regularMarketPrice ?? meta?.previousClose;
         if (typeof price === "number") {
-          quotes.push({ symbol, price, timestamp: (meta.regularMarketTime || Date.now() / 1000) * 1000 });
+          quotes.push({
+            symbol,
+            price: isInverseForex(symbol) ? 1 / price : price,
+            timestamp: (meta.regularMarketTime || Date.now() / 1000) * 1000,
+          });
         }
       } catch {
         // One unavailable ticker should not block the rest of the watchlist.

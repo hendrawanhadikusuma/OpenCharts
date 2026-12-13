@@ -80,9 +80,11 @@ function GenericWatchlistPanel({
   const [selectedCat, setSelectedCat] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
+    const normalizedFilter = filter.toLowerCase().replace(/[_/:-]/g, "");
     return symbols
       .filter((s) => {
-        if (filter && !s.name.toLowerCase().includes(filter.toLowerCase())) return false;
+        const normalizedName = s.name.toLowerCase().replace(/[_/:-]/g, "");
+        if (normalizedFilter && !normalizedName.includes(normalizedFilter)) return false;
         if (selectedCat === "★") return favorites.has(s.name);
         if (selectedCat && selectedCat !== "★" && s.category !== selectedCat) return false;
         return s.isActive !== false;

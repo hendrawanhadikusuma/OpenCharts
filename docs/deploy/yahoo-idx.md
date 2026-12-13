@@ -8,8 +8,10 @@
 
 The `/api/idx/symbols` response contains the IDX snapshot plus the curated Yahoo
 forex universe. Forex names use `BASE_QUOTE`, for example `USD_IDR` maps to
-Yahoo's `IDR=X` chart ticker. The same Yahoo candle and quote routes serve both
-markets, so the symbol search shows Indonesian equities and forex together.
+Yahoo's `IDR=X` chart ticker and `SGD_IDR` maps to `SGDIDR=X`. Inverse names
+such as `SGD_USD` are included too, and search accepts both `SGDUSD` and
+`SGD_USD`. The same Yahoo candle and quote routes serve both markets, so the
+symbol search shows Indonesian equities and forex together.
 
 The adapter supports Yahoo intervals from `1m` through `1mo`. Yahoo's `4h` view is aggregated from hourly candles. Historical requests are capped at 2,000 bars. Quote polling defaults to 60 seconds and reports Yahoo's delayed `regularMarketPrice` as both bid and ask.
 

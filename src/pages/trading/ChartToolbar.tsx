@@ -154,11 +154,11 @@ export function ChartToolbar({
   const [showSymbolSearch, setShowSymbolSearch] = useState(false);
   const [symbolFilter, setSymbolFilter] = useState("");
 
-  const filteredSymbols = symbols.filter(
-    (s) =>
-      s.name.toLowerCase().includes(symbolFilter.toLowerCase()) ||
-      (s.category || "").toLowerCase().includes(symbolFilter.toLowerCase()),
-  );
+  const normalizedFilter = symbolFilter.toLowerCase().replace(/[_/:-]/g, "");
+  const filteredSymbols = symbols.filter((s) => {
+    const normalizedName = s.name.toLowerCase().replace(/[_/:-]/g, "");
+    return normalizedName.includes(normalizedFilter) || (s.category || "").toLowerCase().includes(symbolFilter.toLowerCase());
+  });
 
   // Spread in pips/points: (ask - bid) / pipSize. Previously this multiplied
   // by contractSize which produced a meaningless quote-currency-per-lot number
