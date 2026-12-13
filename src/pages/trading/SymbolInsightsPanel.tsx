@@ -3,7 +3,7 @@ import { formatNumber } from "../../lib/utils.ts";
 import { safeStorage } from "../../lib/safe-storage.ts";
 import type { Candle, Symbol } from "../../services/schemas.ts";
 import { getFundamentals, getSymbolDescription, type FundamentalsData } from "../../services/fundamentals.ts";
-import { TradingViewTechnicalAnalysis } from "../../components/TradingViewWidgets.tsx";
+import { getTechnicalRating, type TechnicalRating } from "../../services/technicals.ts";
 
 type InsightKey =
   | "bidAsk" | "volume" | "ranges" | "news" | "notes" | "stats" | "valuation"
@@ -56,20 +56,29 @@ function PerformanceGrid({ values }: { values: Array<[string, number | null]> })
   return <div className="grid grid-cols-3 gap-1.5">{values.map(([label, value]) => <div key={label} className={`rounded px-2 py-1.5 text-center ${value == null ? "bg-secondary" : value >= 0 ? "bg-emerald-500/15 text-emerald-300" : "bg-rose-500/15 text-rose-300"}`}><div className="text-[10px] text-muted-foreground">{label}</div><div className="font-mono text-xs font-semibold">{pct(value)}</div></div>)}</div>;
 }
 
+function DonutChart({ payoutRatio }: { payoutRatio: number | null }) {
+  if (payoutRatio == null) return <div className="text-[10px] text-muted-foreground">Payout ratio unavailable.</div>;
+  const payout = Math.min(100, Math.max(0, payoutRatio * 100));
+  return <div className="space-y-1.5"><div className="flex items-center gap-3"><div className="relative h-20 w-20 shrink-0 rounded-full" style={{ background: `conic-gradient(#f59e0b 0 ${payout}%, #38bdf8 ${payout}% 100%)` }}><div className="absolute inset-2 flex items-center justify-center rounded-full bg-card text-center"><span className="text-[11px] font-semibold">{payout.toFixed(1)}%</span></div></div><div className="space-y-1 text-[10px]"><div className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-amber-400" />Payout</div><div className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-sky-400" />Retained</div></div></div><p className="text-[9px] text-muted-foreground">Estimated from recent dividend / EPS</p></div>;
+}
+
+function TechnicalRatingGauge({ rating }: { rating: TechnicalRating | null }) {
+  if (!rating || rating.overall == null) return <div className="text-[10px] text-muted-foreground">Technical rating unavailable.</div>;
+  const position = Math.min(100, Math.max(0, ((rating.overall + 1) / 2) * 100));
+  const label = rating.overall <= -0.6 ? "Strong sell" : rating.overall <= -0.2 ? "Sell" : rating.overall < 0.2 ? "Neutral" : rating.overall < 0.6 ? "Buy" : "Strong buy";
+  return <div className="space-y-2"><div className="flex items-center justify-between"><span className="text-sm font-semibold capitalize">{label}</span><span className="font-mono text-[10px] text-muted-foreground">Daily rating</span></div><div className="relative h-2 rounded-full bg-[linear-gradient(90deg,#ef4444_0%,#f59e0b_25%,#94a3b8_50%,#10b981_75%,#22c55e_100%)]"><span className="absolute top-1/2 h-4 w-1 -translate-y-1/2 rounded bg-foreground" style={{ left: `calc(${position}% - 2px)` }} /></div><div className="grid grid-cols-3 gap-1 text-[10px] text-muted-foreground"><span>MA {rating.movingAverage == null ? "—" : rating.movingAverage.toFixed(2)}</span><span className="text-center">Overall {rating.overall.toFixed(2)}</span><span className="text-right">Osc {rating.oscillators == null ? "—" : rating.oscillators.toFixed(2)}</span></div></div>;
+}
+
 export function SymbolInsightsPanel({
   symbol,
   symbolInfo,
   candles,
   tick,
-  theme,
-  interval,
 }: {
   symbol: string;
   symbolInfo?: Symbol;
   candles: Candle[];
   tick?: { bid: number; ask: number; timestamp: number };
-  theme: "dark" | "light";
-  interval: string;
 }) {
   const [enabled, setEnabled] = useState<Record<InsightKey, boolean>>(() =>
     Object.fromEntries(INSIGHTS.map((item) => [item.key, item.available])) as Record<InsightKey, boolean>,
@@ -78,6 +87,8 @@ export function SymbolInsightsPanel({
   const [fundamentals, setFundamentals] = useState<FundamentalsData | null>(null);
   const [description, setDescription] = useState<string | null>(null);
   const [fundamentalsLoading, setFundamentalsLoading] = useState(true);
+  const [technicalRating, setTechnicalRating] = useState<TechnicalRating | null>(null);
+  const [technicalLoading, setTechnicalLoading] = useState(true);
   useEffect(() => {
     let cancelled = false;
     void getSymbolDescription(symbol)
@@ -96,6 +107,16 @@ export function SymbolInsightsPanel({
       })
       .finally(() => {
         if (!cancelled) setFundamentalsLoading(false);
+      });
+    void getTechnicalRating(symbol)
+      .then((value) => {
+        if (!cancelled) setTechnicalRating(value);
+      })
+      .catch(() => {
+        if (!cancelled) setTechnicalRating(null);
+      })
+      .finally(() => {
+        if (!cancelled) setTechnicalLoading(false);
       });
     return () => {
       cancelled = true;
@@ -175,11 +196,11 @@ export function SymbolInsightsPanel({
         {enabled.ranges && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Price ranges</h4><div className="space-y-3"><RangeBar low={metrics.low} current={metrics.close} high={metrics.high} label="Day's range" /><RangeBar low={metrics.yearRange.low} current={metrics.close} high={metrics.yearRange.high} label="52wk range" /></div></section>}
         {enabled.performance && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Performance</h4><PerformanceGrid values={[["1W", metrics.returns.week], ["1M", metrics.returns.month], ["3M", metrics.returns.quarter], ["6M", metrics.returns.halfYear], ["YTD", metrics.returns.ytd], ["1Y", metrics.returns.year]]} /></section>}
         {enabled.seasonals && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Seasonals</h4><div className="grid grid-cols-6 gap-1">{metrics.seasonal.map(([month, value]) => <div key={month} className={`rounded px-1 py-1 text-center text-[10px] ${value == null ? "bg-secondary text-muted-foreground" : value >= 0 ? "bg-emerald-500/20 text-emerald-300" : "bg-rose-500/20 text-rose-300"}`}><div>{new Date(Date.UTC(2024, month, 1)).toLocaleString("en", { month: "short" })}</div><div>{pct(value)}</div></div>)}</div></section>}
-        {enabled.technicals && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Technicals</h4><TradingViewTechnicalAnalysis symbol={symbol} theme={theme} interval={interval} width="100%" height={360} /></section>}
+        {enabled.technicals && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Technicals</h4>{technicalLoading ? <div className="text-[10px] text-muted-foreground">Loading rating…</div> : <TechnicalRatingGauge rating={technicalRating} />}</section>}
         {enabled.notes && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Notes</h4><textarea value={notes} onChange={(event) => saveNotes(event.target.value)} placeholder="Write a note for this symbol…" className="min-h-20 w-full resize-y rounded border border-border bg-background px-2 py-1.5 text-xs text-foreground" /></section>}
         {enabled.stats && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Key stats</h4>{fundamentalsLoading ? <div className="text-[11px] text-muted-foreground">Loading fundamentals…</div> : fundamentals ? <><Metric label="Market cap" value={fundamentals.stats.marketCap == null ? "—" : formatNumber(fundamentals.stats.marketCap, 0)} /><Metric label="P/E (TTM)" value={fundamentals.stats.trailingPe == null ? "—" : fundamentals.stats.trailingPe.toFixed(2)} /><Metric label="EPS (TTM)" value={fundamentals.stats.eps == null ? "—" : formatNumber(fundamentals.stats.eps, 2)} /><Metric label="Dividend yield" value={fundamentals.stats.dividendYield == null ? "—" : `${(fundamentals.stats.dividendYield * 100).toFixed(2)}%`} /><Metric label="Beta" value={fundamentals.stats.beta == null ? "—" : fundamentals.stats.beta.toFixed(2)} /><Metric label="Revenue" value={fundamentals.stats.revenue == null ? "—" : formatNumber(fundamentals.stats.revenue, 0)} /><Metric label="Net income" value={fundamentals.stats.netIncome == null ? "—" : formatNumber(fundamentals.stats.netIncome, 0)} /><Metric label="Price / sales" value={fundamentals.stats.priceSales == null ? "—" : fundamentals.stats.priceSales.toFixed(2)} /></> : <div className="text-[11px] text-muted-foreground">Unavailable for this symbol.</div>}</section>}
         {enabled.earnings && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Earnings</h4><Metric label="Next report" value={formatEarningsDate(fundamentals?.earnings.dates[0])} /><Metric label="Last EPS" value={fundamentals?.earnings.lastAmount == null ? "—" : formatNumber(fundamentals.earnings.lastAmount, 2)} /><Metric label="EPS estimate" value={fundamentals?.earnings.estimate == null ? "—" : formatNumber(fundamentals.earnings.estimate, 2)} /><Metric label="EPS surprise" value={fundamentals?.earnings.lastSurprise == null ? "—" : pct(fundamentals.earnings.lastSurprise)} /></section>}
-        {enabled.dividends && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Dividends</h4><Metric label="Recent dividend" value={fundamentals?.dividends?.recentAmount == null ? "—" : formatNumber(fundamentals.dividends.recentAmount, 2)} /><Metric label="Yield" value={fundamentals?.dividends?.yield == null ? "—" : `${(fundamentals.dividends.yield * 100).toFixed(2)}%`} /><Metric label="Type" value={fundamentals?.dividends?.type ?? "—"} /><Metric label="Upcoming ex-date" value={formatEarningsDate(fundamentals?.dividends?.upcomingExDate ?? undefined)} /></section>}
+        {enabled.dividends && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Dividends</h4><DonutChart payoutRatio={fundamentals?.dividends?.payoutRatio ?? null} /><Metric label="Recent dividend" value={fundamentals?.dividends?.recentAmount == null ? "—" : formatNumber(fundamentals.dividends.recentAmount, 2)} /><Metric label="Yield" value={fundamentals?.dividends?.yield == null ? "—" : `${(fundamentals.dividends.yield * 100).toFixed(2)}%`} /><Metric label="Type" value={fundamentals?.dividends?.type ?? "—"} /><Metric label="Upcoming ex-date" value={formatEarningsDate(fundamentals?.dividends?.upcomingExDate ?? undefined)} /></section>}
         {enabled.financials && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Financials</h4><Metric label="Period" value={fundamentals?.financials?.fiscalPeriod ?? "—"} /><Metric label="Total assets" value={fundamentals?.financials?.totalAssets == null ? "—" : formatNumber(fundamentals.financials.totalAssets, 0)} /><Metric label="Total liabilities" value={fundamentals?.financials?.totalLiabilities == null ? "—" : formatNumber(fundamentals.financials.totalLiabilities, 0)} /><Metric label="Free cash flow" value={fundamentals?.financials?.freeCashFlow == null ? "—" : formatNumber(fundamentals.financials.freeCashFlow, 0)} /><Metric label="Operating cash flow" value={fundamentals?.financials?.operatingCashFlow == null ? "—" : formatNumber(fundamentals.financials.operatingCashFlow, 0)} /><Metric label="Business segment" value={fundamentals?.revenueSegments?.business?.label ?? "—"} /><Metric label="Business revenue" value={fundamentals?.revenueSegments?.business?.last == null ? "—" : formatNumber(fundamentals.revenueSegments.business.last, 0)} /><Metric label="Business previous" value={fundamentals?.revenueSegments?.business?.previous == null ? "—" : formatNumber(fundamentals.revenueSegments.business.previous, 0)} /><Metric label="Region segment" value={fundamentals?.revenueSegments?.region?.label ?? "—"} /><Metric label="Region revenue" value={fundamentals?.revenueSegments?.region?.last == null ? "—" : formatNumber(fundamentals.revenueSegments.region.last, 0)} /><Metric label="Region previous" value={fundamentals?.revenueSegments?.region?.previous == null ? "—" : formatNumber(fundamentals.revenueSegments.region.previous, 0)} /></section>}
         {enabled.profile && <section><h4 className="mb-1 text-[10px] font-semibold uppercase text-muted-foreground">Profile</h4><Metric label="Name" value={symbolInfo?.displayName ?? symbol} /><Metric label="Category" value={fundamentals?.profile.sector ?? symbolInfo?.category ?? "—"} /><Metric label="Industry" value={fundamentals?.profile.industry ?? "—"} /><Metric label="CEO" value={fundamentals?.profile.ceo ?? "—"} /><Metric label="Employees" value={fundamentals?.profile.employees == null ? "—" : formatNumber(fundamentals.profile.employees, 0)} /><Metric label="Location" value={fundamentals?.profile.location ?? "—"} /><Metric label="Founded" value={fundamentals?.profile.founded ?? "—"} /><Metric label="Website" value={fundamentals?.profile.website ?? "—"} />{description && <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">{description}</p>}</section>}
         {INSIGHTS.filter((item) => !item.available && enabled[item.key] && !(fundamentals && ["stats", "earnings", "dividends", "financials"].includes(item.key))).map((item) => <div key={item.key} className="rounded border border-dashed border-border p-2 text-[11px] text-muted-foreground">{item.label} requires a connected fundamentals or news provider.</div>)}

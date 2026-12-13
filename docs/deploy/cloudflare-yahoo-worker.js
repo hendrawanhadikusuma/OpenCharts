@@ -7,8 +7,10 @@ const YAHOO_CHART = "https://query1.finance.yahoo.com/v8/finance/chart";
 const YAHOO_SUMMARY = "https://query1.finance.yahoo.com/v10/finance/quoteSummary";
 const TV_DESCRIPTION = "https://www.tradingview.com/api/v1/symbol-ast-description/";
 const TV_SYMBOL_PAGE = "https://www.tradingview.com/symbols";
+const TV_SCANNER = "https://scanner.tradingview.com";
 const TV_NEWS = "https://news-mediator.tradingview.com/public/view/v1/symbol";
 const MACRO_NEWS_SYMBOLS = ["IDX:COMPOSITE", "TVC:DXY", "TVC:US10Y", "NYMEX:CL1!"];
+const technicalCache = new Map();
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
   "access-control-allow-origin": "*",
@@ -152,6 +154,36 @@ async function tradingViewJson(path, ttlSeconds) {
   return response.json();
 }
 
+function scannerMarket(symbol) {
+  return symbol.startsWith("FX_IDC:") || symbol.startsWith("FX:") ? "forex" : "indonesia";
+}
+
+async function tradingViewTechnicalRating(symbol) {
+  const cached = technicalCache.get(symbol);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+  const response = await fetch(`${TV_SCANNER}/${scannerMarket(symbol)}/scan`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "user-agent": "OpenCharts TradingView rating proxy/1.0" },
+    body: JSON.stringify({
+      symbols: { tickers: [symbol], query: { types: [] } },
+      columns: ["Recommend.All", "Recommend.MA", "Recommend.Other"],
+    }),
+  });
+  if (!response.ok) throw new Error(`TradingView scanner returned ${response.status}`);
+  const payload = await response.json();
+  const row = payload?.data?.[0];
+  const values = Array.isArray(row?.d) ? row.d : [];
+  const value = {
+    symbol,
+    interval: "1D",
+    overall: tvNumber(values[0]),
+    movingAverage: tvNumber(values[1]),
+    oscillators: tvNumber(values[2]),
+  };
+  technicalCache.set(symbol, { expiresAt: Date.now() + 60_000, value });
+  return value;
+}
+
 function tvNumber(value) {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
@@ -173,6 +205,9 @@ function mapTradingViewFundamentals(overview, financials) {
   const nextEarnings = tvDate(symbol.earnings_release_next_date_fq);
   const lastEarnings = tvDate(symbol.earnings_release_date);
   const dividendYield = tvNumber(dividends.dividendsYield);
+  const recentDividend = tvNumber(dividends.dividendAmountRecent);
+  const eps = tvNumber(symbol.earnings_per_share_basic_ttm);
+  const payoutRatio = recentDividend != null && eps != null && eps > 0 ? Math.min(1, Math.max(0, recentDividend / eps)) : null;
   return {
     profile: {
       website: typeof symbol.web_site_url === "string" ? symbol.web_site_url : null,
@@ -191,7 +226,7 @@ function mapTradingViewFundamentals(overview, financials) {
       trailingPe: tvNumber(symbol.price_earnings_ttm),
       dividendYield: dividendYield == null ? null : dividendYield / 100,
       beta: tvNumber(symbol.beta_1_year),
-      eps: tvNumber(symbol.earnings_per_share_basic_ttm),
+      eps,
       sharesOutstanding: tvNumber(symbol.total_shares_outstanding),
       floatShares: tvNumber(symbol.float_shares_outstanding_current),
       targetPrice: null,
@@ -214,8 +249,10 @@ function mapTradingViewFundamentals(overview, financials) {
     dividends: {
       currency: typeof dividends.currencyCode === "string" ? dividends.currencyCode.trim() : null,
       type: typeof dividends.dividendType === "string" ? dividends.dividendType : null,
-      recentAmount: tvNumber(dividends.dividendAmountRecent),
+      recentAmount: recentDividend,
       yield: tvNumber(dividends.dividendsYield) == null ? null : tvNumber(dividends.dividendsYield) / 100,
+      payoutRatio,
+      retainedRatio: payoutRatio == null ? null : 1 - payoutRatio,
       upcomingAmount: tvNumber(dividends.dividendAmountUpcoming),
       upcomingExDate: tvDate(dividends.dividendExDateUpcoming),
     },
@@ -354,6 +391,8 @@ function mapFundamentals(result) {
       type: null,
       recentAmount: null,
       yield: rawValue(detail.dividendYield) ?? null,
+      payoutRatio: null,
+      retainedRatio: null,
       upcomingAmount: null,
       upcomingExDate: null,
     },
@@ -587,6 +626,18 @@ async function handle(request, env) {
     if (symbols.length === 0) return json({ error: "A valid symbol is required" }, { status: 400 });
     try {
       return json({ news: await collectNews(symbols) }, { headers: { "cache-control": "public, max-age=300" } });
+    } catch (error) {
+      return json({ error: String(error) }, { status: 502 });
+    }
+  }
+
+  const technicalRatingMatch = url.pathname.match(/^\/api\/tradingview\/technicals\/([^/]+)$/);
+  if (technicalRatingMatch) {
+    const requestedSymbol = decodeURIComponent(technicalRatingMatch[1]).toUpperCase();
+    const technicalSymbol = toTradingViewSymbol(requestedSymbol);
+    if (!safeTradingViewSymbol(technicalSymbol)) return json({ error: "Invalid symbol" }, { status: 400 });
+    try {
+      return json({ rating: await tradingViewTechnicalRating(technicalSymbol) }, { headers: { "cache-control": "public, max-age=60" } });
     } catch (error) {
       return json({ error: String(error) }, { status: 502 });
     }

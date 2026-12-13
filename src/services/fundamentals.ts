@@ -41,6 +41,8 @@ export interface FundamentalsData {
     type: string | null;
     recentAmount: number | null;
     yield: number | null;
+    payoutRatio: number | null;
+    retainedRatio: number | null;
     upcomingAmount: number | null;
     upcomingExDate: number | null;
   };
