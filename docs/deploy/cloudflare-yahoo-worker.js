@@ -10,6 +10,30 @@ const TV_SYMBOL_PAGE = "https://www.tradingview.com/symbols";
 const TV_SCANNER = "https://scanner.tradingview.com";
 const TV_NEWS = "https://news-mediator.tradingview.com/public/view/v1/symbol";
 const MACRO_NEWS_SYMBOLS = ["IDX:COMPOSITE", "TVC:DXY", "TVC:US10Y", "NYMEX:CL1!"];
+// Yahoo has no supported forex-instrument catalogue. Keep a small, explicit
+// universe so the public symbol search remains deterministic and cacheable.
+const YAHOO_FOREX_SYMBOLS = [
+  ["USD_IDR", "IDR=X", "US Dollar / Indonesian Rupiah", 0.01],
+  ["USD_JPY", "JPY=X", "US Dollar / Japanese Yen", 0.001],
+  ["USD_CNY", "CNY=X", "US Dollar / Chinese Yuan", 0.0001],
+  ["USD_INR", "INR=X", "US Dollar / Indian Rupee", 0.0001],
+  ["USD_SGD", "SGD=X", "US Dollar / Singapore Dollar", 0.0001],
+  ["USD_MYR", "MYR=X", "US Dollar / Malaysian Ringgit", 0.0001],
+  ["USD_THB", "THB=X", "US Dollar / Thai Baht", 0.0001],
+  ["USD_KRW", "KRW=X", "US Dollar / South Korean Won", 0.01],
+  ["USD_HKD", "HKD=X", "US Dollar / Hong Kong Dollar", 0.0001],
+  ["EUR_USD", "EURUSD=X", "Euro / US Dollar", 0.00001],
+  ["GBP_USD", "GBPUSD=X", "British Pound / US Dollar", 0.00001],
+  ["AUD_USD", "AUDUSD=X", "Australian Dollar / US Dollar", 0.00001],
+  ["NZD_USD", "NZDUSD=X", "New Zealand Dollar / US Dollar", 0.00001],
+  ["USD_CAD", "CAD=X", "US Dollar / Canadian Dollar", 0.00001],
+  ["USD_CHF", "CHF=X", "US Dollar / Swiss Franc", 0.00001],
+  ["EUR_GBP", "EURGBP=X", "Euro / British Pound", 0.00001],
+  ["EUR_JPY", "EURJPY=X", "Euro / Japanese Yen", 0.001],
+  ["GBP_JPY", "GBPJPY=X", "British Pound / Japanese Yen", 0.001],
+  ["AUD_JPY", "AUDJPY=X", "Australian Dollar / Japanese Yen", 0.001],
+];
+const YAHOO_FOREX_BY_NAME = new Map(YAHOO_FOREX_SYMBOLS.map(([name, ticker]) => [name, ticker]));
 const technicalCache = new Map();
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
@@ -26,11 +50,13 @@ function json(value, init = {}) {
 
 function yahooSymbol(symbol) {
   const normalized = symbol.trim().toUpperCase();
+  if (YAHOO_FOREX_BY_NAME.has(normalized)) return YAHOO_FOREX_BY_NAME.get(normalized);
+  if (normalized.endsWith("=X")) return normalized;
   return normalized.endsWith(".JK") ? normalized : `${normalized}.JK`;
 }
 
 function safeSymbol(symbol) {
-  return /^[A-Z0-9.-]{1,20}$/i.test(symbol);
+  return /^[A-Z0-9_.=-]{1,20}$/i.test(symbol);
 }
 
 async function cachedFetch(request, ttlSeconds) {
@@ -53,6 +79,26 @@ function parseSymbols(raw) {
   const rows = Array.isArray(parsed) ? parsed : parsed.symbols;
   if (!Array.isArray(rows)) throw new Error("idx-symbols.json must contain an array");
   return rows.filter((row) => row && typeof row.name === "string" && row.isActive !== false);
+}
+
+function forexSnapshot() {
+  return YAHOO_FOREX_SYMBOLS.map(([name, , displayName, tickSize]) => ({
+    id: name,
+    name,
+    displayName,
+    category: "FOREX",
+    contractSize: 1,
+    tickSize,
+    tickValue: tickSize,
+    marginPercent: 100,
+    maxLeverage: 1,
+    commission: 0,
+    swapLong: 0,
+    swapShort: 0,
+    tradingHoursStart: null,
+    tradingHoursEnd: null,
+    isActive: true,
+  }));
 }
 
 function parseCandles(payload, limit) {
@@ -426,7 +472,7 @@ function mapFundamentals(result) {
 async function symbolSnapshot(request, env) {
   const response = await env.ASSETS.fetch(new Request(new URL("/idx-symbols.json", request.url)));
   if (!response.ok) throw new Error("Missing /idx-symbols.json static asset");
-  return parseSymbols(await response.text());
+  return [...parseSymbols(await response.text()), ...forexSnapshot()];
 }
 
 function oandaBase(env) {
@@ -521,7 +567,7 @@ async function handle(request, env) {
   const url = new URL(request.url);
   if (request.method !== "GET") return json({ error: "GET required" }, { status: 405 });
 
-  if (url.pathname === "/api/idx/symbols") {
+  if (url.pathname === "/api/idx/symbols" || url.pathname === "/api/market/symbols") {
     try {
       return json({ symbols: await symbolSnapshot(request, env) }, { headers: { "cache-control": "public, max-age=3600" } });
     } catch (error) {

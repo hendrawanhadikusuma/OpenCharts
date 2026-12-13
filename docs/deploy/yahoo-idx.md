@@ -6,6 +6,11 @@
 2. Deploy with `wrangler.jsonc`, which configures `dist` as Static Assets, binds it as `ASSETS`, and uses `cloudflare-yahoo-worker.js` as the Worker entrypoint.
 3. Set `VITE_YAHOO_PROXY_URL=/api` and build with `VITE_ADAPTER=yahoo-idx`.
 
+The `/api/idx/symbols` response contains the IDX snapshot plus the curated Yahoo
+forex universe. Forex names use `BASE_QUOTE`, for example `USD_IDR` maps to
+Yahoo's `IDR=X` chart ticker. The same Yahoo candle and quote routes serve both
+markets, so the symbol search shows Indonesian equities and forex together.
+
 The adapter supports Yahoo intervals from `1m` through `1mo`. Yahoo's `4h` view is aggregated from hourly candles. Historical requests are capped at 2,000 bars. Quote polling defaults to 60 seconds and reports Yahoo's delayed `regularMarketPrice` as both bid and ask.
 
 For OANDA Practice forex, set `VITE_ADAPTER=oanda` and configure the Worker runtime secrets `OANDA_ENV`, `OANDA_ACCOUNT_ID`, and `OANDA_API_TOKEN`. The Worker proxies OANDA candles and its pricing stream without exposing the token to the browser.
