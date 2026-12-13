@@ -19,6 +19,8 @@ import { toIndicatorCandles } from "./utils.ts";
 import { CHART_COLORS } from "./constants.ts";
 import { BandsIndicator } from "../../lib/chart-plugins/bands-indicator/bands-indicator.ts";
 
+const HIDDEN_PRICE_LINE = { priceLineVisible: false, lastValueVisible: false } as const;
+
 export function useIndicators(
   chartRef: React.RefObject<IChartApi | null>,
   candleSeriesRef: React.RefObject<ISeriesApi<"Candlestick"> | null>,
@@ -56,6 +58,7 @@ export function useIndicators(
         case "SMA": {
           const data = sma(indCandles, indicator.params.period ?? config.defaultParams.period!);
           const s = chart.addLineSeries({
+            ...HIDDEN_PRICE_LINE,
             color: indicator.color,
             lineWidth: 1,
             priceScaleId: "right",
@@ -67,6 +70,7 @@ export function useIndicators(
         case "EMA": {
           const data = ema(indCandles, indicator.params.period ?? config.defaultParams.period!);
           const s = chart.addLineSeries({
+            ...HIDDEN_PRICE_LINE,
             color: indicator.color,
             lineWidth: 1,
             priceScaleId: "right",
@@ -77,10 +81,11 @@ export function useIndicators(
         }
         case "RSI": {
           const data = rsi(indCandles, indicator.params.period ?? config.defaultParams.period);
-          const s = chart.addLineSeries({ color: indicator.color, lineWidth: 1, priceScaleId: "rsi" });
+          const s = chart.addLineSeries({ ...HIDDEN_PRICE_LINE, color: indicator.color, lineWidth: 1, priceScaleId: "rsi" });
           s.setData(data.map((p) => ({ time: p.time as Time, value: p.value })));
           indicatorSeriesRef.current.set(`${indicator.id}-line`, s);
           const refHigh = chart.addLineSeries({
+            ...HIDDEN_PRICE_LINE,
             color: "#555",
             lineWidth: 1,
             lineStyle: LineStyle.Dashed,
@@ -89,6 +94,7 @@ export function useIndicators(
           refHigh.setData(data.map((p) => ({ time: p.time as Time, value: 70 })));
           indicatorSeriesRef.current.set(`${indicator.id}-70`, refHigh);
           const refLow = chart.addLineSeries({
+            ...HIDDEN_PRICE_LINE,
             color: "#555",
             lineWidth: 1,
             lineStyle: LineStyle.Dashed,
@@ -106,6 +112,7 @@ export function useIndicators(
             indicator.params.signal ?? config.defaultParams.signal,
           );
           const mLine = chart.addLineSeries({
+            ...HIDDEN_PRICE_LINE,
             color: indicator.color,
             lineWidth: 1,
             priceScaleId: "macd",
@@ -113,13 +120,14 @@ export function useIndicators(
           mLine.setData(data.macd.map((p) => ({ time: p.time as Time, value: p.value })));
           indicatorSeriesRef.current.set(`${indicator.id}-line`, mLine);
           const sLine = chart.addLineSeries({
+            ...HIDDEN_PRICE_LINE,
             color: "#ff9800",
             lineWidth: 1,
             priceScaleId: "macd",
           });
           sLine.setData(data.signal.map((p) => ({ time: p.time as Time, value: p.value })));
           indicatorSeriesRef.current.set(`${indicator.id}-signal`, sLine);
-          const histo = chart.addHistogramSeries({ priceScaleId: "macd" });
+          const histo = chart.addHistogramSeries({ ...HIDDEN_PRICE_LINE, priceScaleId: "macd" });
           histo.setData(
             data.histogram.map((p) => ({
               time: p.time as Time,
@@ -145,6 +153,7 @@ export function useIndicators(
           const basisColor = indicator.options?.basisColor ?? indicator.color;
           const fillColor = indicator.options?.fillColor ?? bandColor;
           const upper = chart.addLineSeries({
+            ...HIDDEN_PRICE_LINE,
             color: `${bandColor}80`,
             lineWidth: 1,
             priceScaleId: "right",
@@ -164,6 +173,7 @@ export function useIndicators(
           );
           indicatorSeriesRef.current.set(`${indicator.id}-upper`, upper);
           const mid = chart.addLineSeries({
+            ...HIDDEN_PRICE_LINE,
             color: basisColor,
             lineWidth: 1,
             priceScaleId: "right",
@@ -171,6 +181,7 @@ export function useIndicators(
           mid.setData(data.middle.map((p) => ({ time: p.time as Time, value: p.value })));
           indicatorSeriesRef.current.set(`${indicator.id}-mid`, mid);
           const lower = chart.addLineSeries({
+            ...HIDDEN_PRICE_LINE,
             color: `${bandColor}80`,
             lineWidth: 1,
             priceScaleId: "right",
@@ -181,7 +192,7 @@ export function useIndicators(
         }
         case "ATR": {
           const data = atr(indCandles, indicator.params.period ?? config.defaultParams.period);
-          const s = chart.addLineSeries({ color: indicator.color, lineWidth: 1, priceScaleId: "atr" });
+          const s = chart.addLineSeries({ ...HIDDEN_PRICE_LINE, color: indicator.color, lineWidth: 1, priceScaleId: "atr" });
           s.setData(data.map((p) => ({ time: p.time as Time, value: p.value })));
           indicatorSeriesRef.current.set(indicator.id, s);
           break;
@@ -193,6 +204,7 @@ export function useIndicators(
             indicator.params.dPeriod ?? config.defaultParams.dPeriod,
           );
           const kLine = chart.addLineSeries({
+            ...HIDDEN_PRICE_LINE,
             color: indicator.color,
             lineWidth: 1,
             priceScaleId: "stoch",
@@ -200,6 +212,7 @@ export function useIndicators(
           kLine.setData(data.k.map((p) => ({ time: p.time as Time, value: p.value })));
           indicatorSeriesRef.current.set(`${indicator.id}-k`, kLine);
           const dLine = chart.addLineSeries({
+            ...HIDDEN_PRICE_LINE,
             color: "#ff7043",
             lineWidth: 1,
             priceScaleId: "stoch",
@@ -211,6 +224,7 @@ export function useIndicators(
         case "VWAP": {
           const data = vwap(indCandles);
           const s = chart.addLineSeries({
+            ...HIDDEN_PRICE_LINE,
             color: indicator.color,
             lineWidth: 2,
             lineStyle: LineStyle.Dashed,

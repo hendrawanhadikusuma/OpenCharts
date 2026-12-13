@@ -1,6 +1,7 @@
 import { getAdapter } from "../adapter/registry.ts";
 import type { OrderModification, PositionModification } from "../adapter/types.ts";
 import { uid } from "../lib/uid.ts";
+import { safeStorage } from "../lib/safe-storage.ts";
 import type { DrawingLine } from "../pages/trading/constants.ts";
 import type { AccountMetricsResponse } from "./api/auth.ts";
 import type {
@@ -58,9 +59,8 @@ function trading() {
 
 async function readJSON<T>(key: string, fallback: T): Promise<T> {
   const storage = getAdapter().storage;
-  if (!storage) return fallback;
   try {
-    const raw = await storage.get(key);
+    const raw = storage ? await storage.get(key) : safeStorage.getItem(key);
     if (raw == null) return fallback;
     const parsed: unknown = JSON.parse(raw);
     return (parsed ?? fallback) as T;
@@ -71,9 +71,10 @@ async function readJSON<T>(key: string, fallback: T): Promise<T> {
 
 async function writeJSON(key: string, value: unknown): Promise<void> {
   const storage = getAdapter().storage;
-  if (!storage) return;
   try {
-    await storage.set(key, JSON.stringify(value));
+    const raw = JSON.stringify(value);
+    if (storage) await storage.set(key, raw);
+    else safeStorage.setItem(key, raw);
   } catch {
     // A full or unavailable store must not break the interaction that
     // triggered the write; the value simply does not persist.
