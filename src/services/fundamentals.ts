@@ -73,7 +73,7 @@ export async function getFundamentals(symbol: string, baseUrl = "/api"): Promise
   if (cached && cached.expiresAt > Date.now()) return cached.value;
   const base = baseUrl.replace(/\/$/, "");
   try {
-    const response = await fetch(`${base}/tradingview/overview/${encodeURIComponent(symbol)}`);
+    const response = await fetch(`${base}/tradingview/overview/${encodeURIComponent(symbol)}?v=2`);
     if (response.ok) {
       const payload = (await response.json()) as { fundamentals?: FundamentalsData | null };
       if (payload.fundamentals) {

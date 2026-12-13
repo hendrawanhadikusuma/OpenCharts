@@ -22,6 +22,6 @@ describe("fundamentals service", () => {
 
     expect(result?.stats.trailingPe).toBe(6.5);
     expect(result?.dividends.recentAmount).toBe(53.59);
-    expect(fetchMock).toHaveBeenCalledWith("/api/tradingview/overview/TEST-TV");
+    expect(fetchMock).toHaveBeenCalledWith("/api/tradingview/overview/TEST-TV?v=2");
   });
 });
