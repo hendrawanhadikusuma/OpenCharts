@@ -19,7 +19,7 @@ import { toIndicatorCandles } from "./utils.ts";
 import { CHART_COLORS } from "./constants.ts";
 import { BandsIndicator } from "../../lib/chart-plugins/bands-indicator/bands-indicator.ts";
 
-const HIDDEN_PRICE_LINE = { priceLineVisible: false, lastValueVisible: false } as const;
+const HIDDEN_PRICE_LINE = { priceLineVisible: false, lastValueVisible: true } as const;
 
 export function useIndicators(
   chartRef: React.RefObject<IChartApi | null>,
