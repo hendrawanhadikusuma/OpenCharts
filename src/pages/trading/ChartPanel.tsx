@@ -368,6 +368,14 @@ interface RtCtx {
   setLegend: Dispatch<SetStateAction<OhlcvLegend | null>>;
 }
 
+function refreshLivePriceScale(ctx: RtCtx): void {
+  try {
+    ctx.series.priceScale().applyOptions({ autoScale: true });
+  } catch {
+    /* chart may be tearing down */
+  }
+}
+
 function intervalSecOf(tf: Timeframe): number {
   return (TF_INTERVAL_MS[tf] ?? 60_000) / 1000;
 }
@@ -408,6 +416,7 @@ function applyServerCandle(live: LiveCandleData, ctx: RtCtx): void {
   } catch {
     /* timestamp older than series — safe to ignore */
   }
+  refreshLivePriceScale(ctx);
   paintServerVolume(live, ts as Time, ctx);
   ctx.setLegend(candleToLegend(bar, live.volume || 0));
 }
@@ -482,6 +491,7 @@ function applyTick(tick: TickData, ctx: RtCtx): void {
   } catch {
     /* safe to ignore */
   }
+  refreshLivePriceScale(ctx);
   paintTickVolume(bar, isContinuation, bucketTime, ctx);
   ctx.setLegend((prevLegend) => ({
     ...candleToLegend(bar, 0),
@@ -606,6 +616,7 @@ function reapplyLive(live: LiveCandleData | undefined, ctx: RtCtx): void {
   } catch {
     /* safe to ignore */
   }
+  refreshLivePriceScale(ctx);
   ctx.lastCandle.current = bar;
 }
 
@@ -629,6 +640,7 @@ function replayBufferedLive(
   } catch {
     /* safe to ignore — timestamp may be older than series */
   }
+  refreshLivePriceScale(ctx);
 }
 
 // If the freshest bar is >2 intervals stale, schedule one delayed refetch to
