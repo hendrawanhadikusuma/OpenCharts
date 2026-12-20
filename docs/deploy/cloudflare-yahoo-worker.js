@@ -85,6 +85,44 @@ function safeSymbol(symbol) {
   return /^[A-Z0-9_.=-]{1,20}$/i.test(symbol);
 }
 
+async function proxyTradingViewWebSocket(request, url) {
+  const upstreamUrl = new URL("wss://data.tradingview.com/socket.io/websocket");
+  upstreamUrl.search = url.search;
+  const upstreamResponse = await fetch(upstreamUrl, {
+    headers: {
+      Upgrade: "websocket",
+      Origin: "https://www.tradingview.com",
+      Referer: "https://www.tradingview.com/",
+      "User-Agent": request.headers.get("User-Agent") || "Mozilla/5.0 OpenCharts TradingView proxy",
+    },
+  });
+  const upstream = upstreamResponse.webSocket;
+  if (!upstream) {
+    return new Response("TradingView upstream did not accept WebSocket", { status: 502 });
+  }
+
+  const pair = new WebSocketPair();
+  const [client, server] = Object.values(pair);
+  server.accept({ allowHalfOpen: true });
+  upstream.accept({ allowHalfOpen: true });
+
+  const closePeer = (peer, event) => {
+    try {
+      peer.close(event?.code || 1000, event?.reason || "Proxy closed");
+    } catch {
+      // The peer may already be closed.
+    }
+  };
+  server.addEventListener("message", (event) => upstream.send(event.data));
+  upstream.addEventListener("message", (event) => server.send(event.data));
+  server.addEventListener("close", (event) => closePeer(upstream, event));
+  upstream.addEventListener("close", (event) => closePeer(server, event));
+  server.addEventListener("error", () => closePeer(upstream));
+  upstream.addEventListener("error", () => closePeer(server));
+
+  return new Response(null, { status: 101, webSocket: client });
+}
+
 async function cachedFetch(request, ttlSeconds) {
   const cache = caches.default;
   const cached = await cache.match(request);
@@ -608,9 +646,11 @@ async function handle(request, env) {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return json({ error: "WebSocket upgrade required" }, { status: 426 });
     }
-    const upstream = new URL("wss://data.tradingview.com/socket.io/websocket");
-    upstream.search = url.search;
-    return fetch(new Request(upstream, request));
+    try {
+      return await proxyTradingViewWebSocket(request, url);
+    } catch (error) {
+      return new Response(`TradingView WebSocket proxy failed: ${String(error)}`, { status: 502 });
+    }
   }
 
   if (url.pathname === "/api/idx/symbols" || url.pathname === "/api/market/symbols") {
