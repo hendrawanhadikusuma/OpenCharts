@@ -17,6 +17,6 @@ The adapter supports Yahoo intervals from `1m` through `1mo`. Yahoo's `4h` view 
 
 For OANDA Practice forex, set `VITE_ADAPTER=oanda` and configure the Worker runtime secrets `OANDA_ENV`, `OANDA_ACCOUNT_ID`, and `OANDA_API_TOKEN`. The Worker proxies OANDA candles and its pricing stream without exposing the token to the browser.
 
-Use `VITE_ADAPTER=hybrid` to expose both the IDX Yahoo universe and OANDA forex in one deployment. If OANDA is not configured yet, the hybrid adapter keeps the Yahoo IDX symbols available.
+Use `VITE_ADAPTER=hybrid` to expose the IDX Yahoo universe and TradingView FX in one deployment. TradingView supplies FX history and live quotes; Yahoo FX remains the fallback when a TradingView request fails. Use `VITE_ADAPTER=oanda` separately when OANDA Practice is required.
 
 Refresh the JSON snapshot from an IDX-approved export or licensed data source, then redeploy. Yahoo can omit suspended, renamed, or newly listed IDX symbols, so the Worker returns the IDX snapshot and lets individual Yahoo requests fail independently.

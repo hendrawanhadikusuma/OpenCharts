@@ -708,7 +708,8 @@ Copy `.env.example` to `.env.local`. Everything starting with `VITE_` is public,
 | `VITE_HL_BUILDER_ADDRESS` | Your builder (fee) address. **Setting it makes Hyperliquid the default adapter.** |
 | `VITE_HL_BUILDER_FEE` | Platform fee in tenths of a basis point, 0 to 100 (default 100 = 0.10% per side, Hyperliquid's perps maximum) |
 | `VITE_HL_NETWORK` | `mainnet` (default) or `testnet` |
-| `VITE_ADAPTER` | Force a backend: `hyperliquid`, `binance` or `demo`. Overrides the default above. |
+| `VITE_ADAPTER` | Force a backend: `hyperliquid`, `binance`, `yahoo-idx`, `oanda`, `hybrid`, `tradingview` or `demo`. `hybrid` uses Yahoo IDX + TradingView FX with Yahoo FX fallback. |
+| `VITE_TRADINGVIEW_SYMBOLS` | Optional comma-separated FX_IDC symbols for the experimental TradingView adapter, e.g. `EURUSD,USDJPY,USDSGD`. |
 | `VITE_FEE_CONFIG_URL` | Optional JSON for a remote fee kill switch and banner message |
 | `VITE_GEO_CHECK_URL` | Optional geo-check endpoint used by the compliance gate |
 
@@ -794,7 +795,7 @@ Everything works with no configuration. Optional environment variables:
 
 | Variable | Effect |
 | --- | --- |
-| `VITE_ADAPTER` | `binance` runs against live Binance prices, `hyperliquid` runs the [Hyperliquid broker](#hyperliquid-broker), `demo` forces the bundled demo |
+| `VITE_ADAPTER` | `binance` runs against live Binance prices, `hyperliquid` runs the [Hyperliquid broker](#hyperliquid-broker), `hybrid` runs Yahoo IDX + TradingView FX, `tradingview` runs the standalone FX_IDC WebSocket adapter, `demo` forces the bundled demo |
 | `VITE_API_URL` | Base URL used by the legacy HTTP client in `src/services/api/` |
 
 **OpenCharts ships no analytics or telemetry.** Nothing leaves the browser

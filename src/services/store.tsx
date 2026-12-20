@@ -391,11 +391,13 @@ export const useTradingStore = create<TradingState>((set, get) => ({
     const symbols = await api.getSymbols();
     set({ symbols });
     // Live adapters with their own symbol universe must replace the demo default.
-    if ((isHyperliquidMode() || import.meta.env.VITE_ADAPTER === "yahoo-idx" || import.meta.env.VITE_ADAPTER === "oanda" || import.meta.env.VITE_ADAPTER === "hybrid") && symbols.length > 0) {
+    if ((isHyperliquidMode() || import.meta.env.VITE_ADAPTER === "yahoo-idx" || import.meta.env.VITE_ADAPTER === "oanda" || import.meta.env.VITE_ADAPTER === "hybrid" || import.meta.env.VITE_ADAPTER === "tradingview") && symbols.length > 0) {
       const cur = get().selectedSymbol;
       if (!symbols.some((x) => x.name === cur)) {
         const pick = symbols.find((x) => x.name === "BTC") ?? symbols[0];
         if (pick) get().setSelectedSymbol(pick.name);
+      } else if (import.meta.env.VITE_ADAPTER === "yahoo-idx" || import.meta.env.VITE_ADAPTER === "oanda" || import.meta.env.VITE_ADAPTER === "hybrid" || import.meta.env.VITE_ADAPTER === "tradingview") {
+        wsClient.setSymbolInterest([cur]);
       }
     }
   },
@@ -486,7 +488,7 @@ export const useTradingStore = create<TradingState>((set, get) => ({
 
   setSelectedSymbol: (symbol) => {
     writeWorkspace("selected-symbol", symbol);
-    if (import.meta.env.VITE_ADAPTER === "yahoo-idx" || import.meta.env.VITE_ADAPTER === "oanda" || import.meta.env.VITE_ADAPTER === "hybrid") wsClient.setSymbolInterest([symbol]);
+    if (import.meta.env.VITE_ADAPTER === "yahoo-idx" || import.meta.env.VITE_ADAPTER === "oanda" || import.meta.env.VITE_ADAPTER === "hybrid" || import.meta.env.VITE_ADAPTER === "tradingview") wsClient.setSymbolInterest([symbol]);
     set((state) =>
       state.selectedSymbol === symbol
         ? { selectedSymbol: symbol }

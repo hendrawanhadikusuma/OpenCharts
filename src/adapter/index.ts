@@ -36,3 +36,14 @@ export type {
 export { createYahooIdxAdapter, type YahooIdxAdapterOptions } from "./yahoo-idx.ts";
 export { createOandaAdapter, type OandaAdapterOptions } from "./oanda.ts";
 export { createHybridAdapter, type HybridAdapterOptions } from "./hybrid.ts";
+export { createTradingViewAdapter, type TradingViewAdapterOptions } from "./tradingview.ts";
+export {
+  inverseForexSymbol,
+  isForexSymbolName,
+  normalizeForexSymbol,
+  FOREX_BASE_PAIRS,
+  FOREX_SYMBOLS,
+  TRADINGVIEW_FOREX_BASE_PAIRS,
+  TRADINGVIEW_FOREX_SYMBOLS,
+  YAHOO_FOREX_BASE_PAIRS,
+} from "./forex-symbols.ts";
