@@ -604,6 +604,15 @@ async function handle(request, env) {
   const url = new URL(request.url);
   if (request.method !== "GET") return json({ error: "GET required" }, { status: 405 });
 
+  if (url.pathname === "/api/tradingview/ws") {
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+      return json({ error: "WebSocket upgrade required" }, { status: 426 });
+    }
+    const upstream = new URL("wss://data.tradingview.com/socket.io/websocket");
+    upstream.search = url.search;
+    return fetch(new Request(upstream, request));
+  }
+
   if (url.pathname === "/api/idx/symbols" || url.pathname === "/api/market/symbols") {
     try {
       return json({ symbols: await symbolSnapshot(request, env) }, { headers: { "cache-control": "public, max-age=3600" } });

@@ -77,6 +77,12 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
+      "/api/tradingview/ws": {
+        target: "wss://data.tradingview.com",
+        changeOrigin: true,
+        ws: true,
+        rewrite: () => "/socket.io/websocket",
+      },
       "/api": {
         target: "http://localhost:3000",
         changeOrigin: true,

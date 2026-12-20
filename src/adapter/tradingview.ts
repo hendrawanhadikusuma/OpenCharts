@@ -77,6 +77,15 @@ function id(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 14)}`;
 }
 
+function defaultWebsocketUrl(): string {
+  const date = new Date().toISOString().slice(0, 10);
+  if (typeof window !== "undefined" && window.location.host) {
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    return `${protocol}//${window.location.host}/api/tradingview/ws?from=www.tradingview.com/chart/&date=${date}`;
+  }
+  return `wss://data.tradingview.com/socket.io/websocket?from=www.tradingview.com/chart/&date=${date}`;
+}
+
 function tvSymbol(symbol: string): string {
   const value = symbol.trim().toUpperCase();
   if (value.includes(":")) return value;
@@ -148,7 +157,7 @@ function makeSymbol(name: string): Symbol {
 export function createTradingViewAdapter(options: TradingViewAdapterOptions = {}): OpenChartsAdapter {
   const symbols = [...new Set((options.symbols ?? FOREX_SYMBOLS).map(normalizeForexSymbol).filter(isForexSymbolName))];
   const openSymbols = new Map(symbols.map((symbol) => [tvSymbol(symbol), symbol]));
-  const websocketUrl = options.websocketUrl ?? `wss://data.tradingview.com/socket.io/websocket?from=www.tradingview.com/chart/&date=${new Date().toISOString().slice(0, 10)}`;
+  const websocketUrl = options.websocketUrl ?? defaultWebsocketUrl();
   const makeWebSocket = options.websocketFactory ?? ((url: string) => new WebSocket(url));
   const subscribers = new Set<(event: MarketEvent) => void>();
   const stateListeners = new Set<(state: ConnectionState) => void>();
