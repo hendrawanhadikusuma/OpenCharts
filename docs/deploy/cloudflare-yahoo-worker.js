@@ -86,7 +86,7 @@ function safeSymbol(symbol) {
 }
 
 async function proxyTradingViewWebSocket(request, url) {
-  const upstreamUrl = new URL("wss://data.tradingview.com/socket.io/websocket");
+  const upstreamUrl = new URL("https://data.tradingview.com/socket.io/websocket");
   upstreamUrl.search = url.search;
   const upstreamResponse = await fetch(upstreamUrl, {
     headers: {
@@ -96,31 +96,10 @@ async function proxyTradingViewWebSocket(request, url) {
       "User-Agent": request.headers.get("User-Agent") || "Mozilla/5.0 OpenCharts TradingView proxy",
     },
   });
-  const upstream = upstreamResponse.webSocket;
-  if (!upstream) {
+  if (upstreamResponse.status !== 101 || !upstreamResponse.webSocket) {
     return new Response("TradingView upstream did not accept WebSocket", { status: 502 });
   }
-
-  const pair = new WebSocketPair();
-  const [client, server] = Object.values(pair);
-  server.accept({ allowHalfOpen: true });
-  upstream.accept({ allowHalfOpen: true });
-
-  const closePeer = (peer, event) => {
-    try {
-      peer.close(event?.code || 1000, event?.reason || "Proxy closed");
-    } catch {
-      // The peer may already be closed.
-    }
-  };
-  server.addEventListener("message", (event) => upstream.send(event.data));
-  upstream.addEventListener("message", (event) => server.send(event.data));
-  server.addEventListener("close", (event) => closePeer(upstream, event));
-  upstream.addEventListener("close", (event) => closePeer(server, event));
-  server.addEventListener("error", () => closePeer(upstream));
-  upstream.addEventListener("error", () => closePeer(server));
-
-  return new Response(null, { status: 101, webSocket: client });
+  return upstreamResponse;
 }
 
 async function cachedFetch(request, ttlSeconds) {
